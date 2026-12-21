@@ -115,10 +115,11 @@ export const INITIAL_BUDGETS = [
 export const INITIAL_TRANSACTIONS = [];
 
 export const INITIAL_USER_ACCOUNTS = [
-  { id: 'USR-01', name: 'Rina Kusuma', email: 'rina.acara@event360.or.id', role: 'Divisi Acara', divId: 'DIV-01', status: 'Active' },
-  { id: 'USR-02', name: 'Hendra Wijaya', email: 'hendra.sek@event360.or.id', role: 'Divisi Sekretariat', divId: 'DIV-02', status: 'Active' },
-  { id: 'USR-03', name: 'Fajar Nugroho', email: 'fajar.media@event360.or.id', role: 'Divisi Media & Publikasi', divId: 'DIV-03', status: 'Active' },
-  { id: 'USR-04', name: 'Dewi Lestari', email: 'dewi.spn@event360.or.id', role: 'Divisi Sponsorship & Kemitraan', divId: 'DIV-04', status: 'Active' },
+  { id: 'USR-01', name: 'Rina Kusuma', username: 'acara', password: '123', email: 'rina.acara@event360.or.id', role: 'Divisi Acara', divId: 'DIV-01', status: 'Active' },
+  { id: 'USR-02', name: 'Hendra Wijaya', username: 'sekretariat', password: '123', email: 'hendra.sek@event360.or.id', role: 'Divisi Sekretariat', divId: 'DIV-02', status: 'Active' },
+  { id: 'USR-03', name: 'Fajar Nugroho', username: 'media', password: '123', email: 'fajar.media@event360.or.id', role: 'Divisi Media & Publikasi', divId: 'DIV-03', status: 'Active' },
+  { id: 'USR-04', name: 'Dewi Lestari', username: 'sponsor', password: '123', email: 'dewi.spn@event360.or.id', role: 'Divisi Sponsorship & Kemitraan', divId: 'DIV-04', status: 'Active' },
+  { id: 'USR-05', name: 'Rizky Pratama, M.M.', username: 'pm', password: '123', email: 'rizky.pm@event360.or.id', role: 'Project Manager', divId: null, status: 'Active' },
 ];
 
 export const INITIAL_EVALUATION = {

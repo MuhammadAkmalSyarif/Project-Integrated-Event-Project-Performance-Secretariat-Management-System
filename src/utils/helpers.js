@@ -2,10 +2,13 @@ import { useState, useEffect } from 'react';
 
 export const STORAGE_KEY = 'event360_state_v1';
 
+const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('event360_sync_v1') : null;
+
 export function usePersistedState(key, defaultValue) {
+  const fullKey = `${STORAGE_KEY}_${key}`;
   const [state, setState] = useState(() => {
     try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_${key}`);
+      const saved = localStorage.getItem(fullKey);
       return saved ? JSON.parse(saved) : defaultValue;
     } catch {
       return defaultValue;
@@ -14,11 +17,41 @@ export function usePersistedState(key, defaultValue) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(`${STORAGE_KEY}_${key}`, JSON.stringify(state));
+      const serialized = JSON.stringify(state);
+      const prev = localStorage.getItem(fullKey);
+      if (prev !== serialized) {
+        localStorage.setItem(fullKey, serialized);
+        if (syncChannel) {
+          syncChannel.postMessage({ key: fullKey, value: state });
+        }
+      }
     } catch {
       // Ignore storage quota errors
     }
-  }, [key, state]);
+  }, [fullKey, state]);
+
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === fullKey && e.newValue) {
+        try {
+          setState(JSON.parse(e.newValue));
+        } catch {
+          // Ignore parse errors
+        }
+      }
+    };
+    const onBroadcast = (e) => {
+      if (e.data?.key === fullKey) {
+        setState(e.data.value);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    if (syncChannel) syncChannel.addEventListener('message', onBroadcast);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      if (syncChannel) syncChannel.removeEventListener('message', onBroadcast);
+    };
+  }, [fullKey]);
 
   return [state, setState];
 }

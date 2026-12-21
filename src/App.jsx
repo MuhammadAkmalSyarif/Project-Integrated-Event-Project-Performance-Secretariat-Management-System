@@ -24,9 +24,18 @@ import {
 
 export default function App() {
   const [activeMenu, setActiveMenu] = useState('dashboard');
+  const [authUser, setAuthUser] = usePersistedState('authUser', null);
   const [currentRole, setCurrentRole] = usePersistedState('role', 'org_admin');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [selectedEventId, setSelectedEventId] = usePersistedState('selectedEventId', 'EVT-2026-001');
+
+  const isUserPortalRoute =
+    typeof window !== 'undefined' &&
+    (window.location.pathname.startsWith('/user') || window.location.pathname.startsWith('/login'));
+  const [loginMode, setLoginMode] = useState(isUserPortalRoute ? 'user' : 'admin');
+  const [loginForm, setLoginForm] = useState({ username: '', password: '' });
+  const [loginError, setLoginError] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
 
   const [events, setEvents] = usePersistedState('events', INITIAL_EVENTS);
   const [divisions, setDivisions] = usePersistedState('divisions', INITIAL_DIVISIONS);
@@ -52,7 +61,7 @@ export default function App() {
 
   const [divTab, setDivTab] = useState('accounts');
   const [showUserModal, setShowUserModal] = useState(false);
-  const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'Divisi Acara', divId: 'DIV-01' });
+  const [newUser, setNewUser] = useState({ name: '', username: '', email: '', password: '', role: 'Divisi Acara', divId: 'DIV-01' });
   const [savedEmails, setSavedEmails] = usePersistedState('savedEmails', []);
   const [showEmailDropdown, setShowEmailDropdown] = useState(false);
   const [showNewUserPassword, setShowNewUserPassword] = useState(false);
@@ -74,6 +83,8 @@ export default function App() {
   const [newTrx, setNewTrx] = useState({ type: 'IN', source: '', category: 'Sponsorship', amount: 0, desc: '' });
   const [editingTrx, setEditingTrx] = useState(null);
   const [rabFilterDiv, setRabFilterDiv] = useState('ALL');
+  const [rabAllFilterDiv, setRabAllFilterDiv] = useState('ALL');
+  const [rabAllFilterStatus, setRabAllFilterStatus] = useState('ALL');
 
   const [eventTab, setEventTab] = useState('list');
   const [editingEvent, setEditingEvent] = useState(null);
@@ -83,20 +94,24 @@ export default function App() {
   });
 
   const [showKpiModal, setShowKpiModal] = useState(false);
+  const [editingKpi, setEditingKpi] = useState(null);
   const [newKpi, setNewKpi] = useState({
     divId: 'DIV-01', name: '', target: 100, actual: 0, unit: '%', weight: 20,
     pic: '', startDate: '2026-12-21', deadline: '2026-12-28', jobDesk: '', syncToTask: true,
   });
 
   const [showTaskModal, setShowTaskModal] = useState(false);
+  const [editingTask, setEditingTask] = useState(null);
   const [newTask, setNewTask] = useState({
     title: '', divId: 'DIV-01', pic: '', priority: 'High', start: '2026-12-21', due: '2026-12-27', progress: 0, status: 'Not Started',
   });
 
   const [showRiskModal, setShowRiskModal] = useState(false);
+  const [editingRisk, setEditingRisk] = useState(null);
   const [newRisk, setNewRisk] = useState({ title: '', div: 'Acara', level: 'High', owner: '', mitigation: '' });
 
   const [showIncomingModal, setShowIncomingModal] = useState(false);
+  const [editingLetter, setEditingLetter] = useState(null);
   const [newIncoming, setNewIncoming] = useState({ number: '', subject: '', recipient: '', date: '2026-12-21' });
 
   const [letterTab, setLetterTab] = useState('builder');
@@ -123,9 +138,59 @@ export default function App() {
   });
 
   const activeEvent = useMemo(() => events.find((e) => e.id === selectedEventId) || events[0], [events, selectedEventId]);
-  const roleObj = useMemo(() => ROLES.find((r) => r.id === currentRole) || ROLES[0], [currentRole]);
-  const isGlobalRole = ['org_admin', 'pm'].includes(currentRole);
+  const roleObj = useMemo(() => {
+    if (authUser) {
+      if (authUser.role === 'Admin') return ROLES[0];
+      if (authUser.role === 'Project Manager') return ROLES.find((r) => r.id === 'pm') || ROLES[1];
+      const matched = ROLES.find((r) => r.divId === authUser.divId || r.name === authUser.role);
+      if (matched) return matched;
+      return {
+        id: `div_${authUser.divId || 'custom'}`,
+        name: authUser.role || 'Divisi',
+        badge: 'bg-amber-100 text-amber-800',
+        perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'scoring', 'secretariat', 'documents'],
+        divId: authUser.divId || null,
+      };
+    }
+    return ROLES.find((r) => r.id === currentRole) || ROLES[0];
+  }, [authUser, currentRole]);
+  const isGlobalRole = roleObj.id === 'org_admin' || roleObj.id === 'pm';
   const scopedDivId = isGlobalRole ? null : roleObj.divId;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const inviteToken = params.get('invite');
+    if (inviteToken) {
+      try {
+        const jsonStr = decodeURIComponent(escape(atob(inviteToken)));
+        const invited = JSON.parse(jsonStr);
+        if (invited && invited.username) {
+          setUserAccounts((prev) => {
+            const exists = prev.some(
+              (u) => u.id === invited.id || (u.username && u.username.toLowerCase() === invited.username.toLowerCase())
+            );
+            if (exists) {
+              return prev.map((u) =>
+                u.id === invited.id || (u.username && u.username.toLowerCase() === invited.username.toLowerCase())
+                  ? { ...u, ...invited }
+                  : u
+              );
+            }
+            return [invited, ...prev];
+          });
+          setLoginMode('user');
+          setLoginForm((prev) => ({ ...prev, username: invited.username }));
+          showToast(`Akun ${invited.name || invited.username} tersinkron. Silakan masukkan password untuk login.`);
+        }
+      } catch {
+        // ignore invalid invite token
+      }
+      params.delete('invite');
+      const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+      window.history.replaceState({}, '', cleanUrl);
+    }
+  }, []);
 
   useEffect(() => {
     if (currentRole === 'super_admin') {
@@ -212,12 +277,72 @@ export default function App() {
     return roleObj.perms.includes(menuId);
   };
 
-  const handleResetDemo = () => {
-    if (!window.confirm('Reset semua data ke kondisi awal demo?')) return;
-    Object.keys(localStorage).forEach((k) => {
-      if (k.startsWith(STORAGE_KEY)) localStorage.removeItem(k);
-    });
-    window.location.reload();
+  const handleLogin = (e) => {
+    e.preventDefault();
+    setLoginError('');
+    const uname = loginForm.username.trim().toLowerCase();
+    const pwd = loginForm.password;
+    if (!uname || !pwd) {
+      setLoginError('Username dan password wajib diisi.');
+      return;
+    }
+
+    if (loginMode === 'admin') {
+      const adminAcc = userAccounts.find(
+        (u) => u.role === 'Admin' && (u.username || '').toLowerCase() === uname && u.password === pwd
+      );
+      if ((uname === 'admin' && pwd === 'admin123') || adminAcc) {
+        const logged = adminAcc || {
+          id: 'ADM-01',
+          name: 'Administrator EVENT360',
+          username: 'admin',
+          role: 'Admin',
+          divId: null,
+          status: 'Active',
+        };
+        if (logged.status === 'Inactive') {
+          setLoginError('Akun Admin ini sedang dinonaktifkan.');
+          return;
+        }
+        setAuthUser(logged);
+        setCurrentRole('org_admin');
+        setActiveMenu('dashboard');
+        setLoginForm({ username: '', password: '' });
+        showToast(`Selamat datang, ${logged.name}!`);
+        return;
+      }
+      setLoginError('Username atau password Admin salah.');
+      return;
+    }
+
+    const found = userAccounts.find(
+      (u) =>
+        (u.username || '').toLowerCase() === uname &&
+        u.password === pwd &&
+        u.role !== 'Admin'
+    );
+    if (!found) {
+      setLoginError('Username atau password salah, atau akun belum dibuat oleh Admin.');
+      return;
+    }
+    if (found.status !== 'Active') {
+      setLoginError('Akun Anda sedang dinonaktifkan oleh Admin. Hubungi Admin untuk mengaktifkan.');
+      return;
+    }
+    setAuthUser(found);
+    const matchedRole = ROLES.find((r) => r.divId === found.divId || r.name === found.role);
+    setCurrentRole(matchedRole ? matchedRole.id : 'div_acara');
+    setActiveMenu('dashboard');
+    setLoginForm({ username: '', password: '' });
+    showToast(`Berhasil login sebagai ${found.name} (${found.role}).`);
+  };
+
+  const handleLogout = () => {
+    setAuthUser(null);
+    setActiveMenu('dashboard');
+    setLoginForm({ username: '', password: '' });
+    setLoginError('');
+    showToast('Anda telah keluar dari sistem.', 'info');
   };
 
   // --- Task Handlers ---
@@ -258,8 +383,28 @@ export default function App() {
   };
 
   const handleDeleteTask = (taskId) => {
+    if (!window.confirm(`Hapus task ${taskId}?`)) return;
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
     showToast('Task dihapus.', 'info');
+  };
+
+  const handleSaveEditTask = (e) => {
+    e.preventDefault();
+    if (!editingTask || !editingTask.title.trim()) return;
+    const progressNum = Math.max(0, Math.min(100, Number(editingTask.progress) || 0));
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === editingTask.id
+          ? {
+              ...editingTask,
+              title: editingTask.title.trim(),
+              progress: editingTask.status === 'Completed' ? 100 : progressNum,
+            }
+          : t
+      )
+    );
+    showToast(`Task ${editingTask.id} berhasil diperbarui.`);
+    setEditingTask(null);
   };
 
   // --- KPI Handlers ---
@@ -344,8 +489,49 @@ export default function App() {
   };
 
   const handleDeleteKpi = (kpiId) => {
+    if (!window.confirm(`Hapus KPI ${kpiId}?`)) return;
     setKpis((prev) => prev.filter((k) => k.id !== kpiId));
     showToast('KPI dihapus.', 'info');
+  };
+
+  const handleSaveEditKpi = (e) => {
+    e.preventDefault();
+    if (!editingKpi || !editingKpi.name.trim()) return;
+    setKpis((prev) =>
+      prev.map((k) =>
+        k.id === editingKpi.id
+          ? {
+              ...editingKpi,
+              name: editingKpi.name.trim(),
+              target: Number(editingKpi.target) || 0,
+              actual: Number(editingKpi.actual) || 0,
+              weight: Number(editingKpi.weight) || 0,
+            }
+          : k
+      )
+    );
+    showToast(`KPI ${editingKpi.id} berhasil diperbarui.`);
+    setEditingKpi(null);
+  };
+
+  const handleSaveEditRisk = (e) => {
+    e.preventDefault();
+    if (!editingRisk || !editingRisk.title.trim()) return;
+    setRisks((prev) =>
+      prev.map((r) => (r.id === editingRisk.id ? { ...editingRisk, title: editingRisk.title.trim() } : r))
+    );
+    showToast(`Risiko ${editingRisk.id} berhasil diperbarui.`);
+    setEditingRisk(null);
+  };
+
+  const handleSaveEditLetter = (e) => {
+    e.preventDefault();
+    if (!editingLetter || !editingLetter.subject.trim()) return;
+    setLetters((prev) =>
+      prev.map((l) => (l.id === editingLetter.id ? { ...editingLetter, subject: editingLetter.subject.trim() } : l))
+    );
+    showToast(`Surat ${editingLetter.id} berhasil diperbarui.`);
+    setEditingLetter(null);
   };
 
   // --- Event Handlers ---
@@ -421,26 +607,44 @@ export default function App() {
     return candidate;
   };
 
+  const buildInviteLink = (account) => {
+    const appOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://event360-management-system.vercel.app';
+    try {
+      const payload = btoa(unescape(encodeURIComponent(JSON.stringify({
+        id: account.id || `USR-INV-${Date.now().toString().slice(-4)}`,
+        name: account.name || '',
+        username: account.username || '',
+        password: account.password || '',
+        email: account.email || '',
+        role: account.role || 'Divisi Acara',
+        divId: account.divId || null,
+        status: account.status || 'Active',
+      }))));
+      return `${appOrigin}/user?invite=${encodeURIComponent(payload)}`;
+    } catch {
+      return `${appOrigin}/user`;
+    }
+  };
+
   const buildAccountShareText = (account) => {
-    const divName = divisions.find((d) => d.id === account.divId)?.name || account.divId || '-';
-    const appUrl = typeof window !== 'undefined' ? window.location.origin : 'https://event360-management-system.vercel.app';
+    const divName = account.role === 'Project Manager' ? 'Project Manager (Global)' : (divisions.find((d) => d.id === account.divId)?.name || account.divId || '-');
+    const loginUrl = buildInviteLink(account);
     const lines = [
       '*Akses Akun Event360 Management System*',
       `Nama: ${account.name || '-'}`,
-      `Email Login: ${account.email || '-'}`,
+      `Username Login: ${account.username || '-'}`,
+      `Password: ${account.password || '-'}`,
+      `Email: ${account.email || '-'}`,
+      `Divisi: ${divName}`,
+      `Role Akses: ${account.role || '-'}`,
+      `Link Portal User: ${loginUrl}`,
     ];
-    if (account.password) {
-      lines.push(`Password Sementara: ${account.password}`);
-    }
-    lines.push(`Divisi: ${divName}`);
-    lines.push(`Role Akses: ${account.role || '-'}`);
-    lines.push(`Link Login: ${appUrl}`);
     return lines.join('\n');
   };
 
   const handleShareAccount = (account) => {
-    if (!account?.email?.trim()) {
-      showToast('Isi atau pilih email login terlebih dahulu sebelum dibagikan.', 'error');
+    if (!account?.username?.trim() && !account?.email?.trim()) {
+      showToast('Isi username atau email login terlebih dahulu sebelum dibagikan.', 'error');
       return;
     }
     setShareTargetAccount({ ...account });
@@ -486,26 +690,35 @@ export default function App() {
 
   const handleAddUserAccount = (e) => {
     e.preventDefault();
-    if (!newUser.name.trim() || !newUser.email.trim()) return;
+    const normalizedUsername = newUser.username.trim().toLowerCase().replace(/\s+/g, '_');
     const normalizedEmail = newUser.email.trim();
+    if (!newUser.name.trim() || !normalizedUsername || !newUser.password.trim()) {
+      showToast('Nama, Username, dan Password wajib diisi.', 'error');
+      return;
+    }
+    if (userAccounts.some((u) => (u.username || '').toLowerCase() === normalizedUsername)) {
+      showToast(`Username "${normalizedUsername}" sudah digunakan. Pilih username lain.`, 'error');
+      return;
+    }
     const createdUser = {
       id: `USR-${String(userAccounts.length + 1).padStart(2, '0')}`,
-      name: newUser.name,
-      email: normalizedEmail,
-      ...(newUser.password ? { password: newUser.password } : {}),
+      name: newUser.name.trim(),
+      username: normalizedUsername,
+      password: newUser.password,
+      email: normalizedEmail || `${normalizedUsername}@event360.or.id`,
       role: newUser.role,
-      divId: newUser.divId,
+      divId: newUser.role === 'Admin' || newUser.role === 'Project Manager' ? null : newUser.divId,
       status: 'Active',
     };
     setUserAccounts([createdUser, ...userAccounts]);
-    if (!savedEmails.some((em) => em.toLowerCase() === normalizedEmail.toLowerCase())) {
+    if (normalizedEmail && !savedEmails.some((em) => em.toLowerCase() === normalizedEmail.toLowerCase())) {
       setSavedEmails([normalizedEmail, ...savedEmails]);
     }
     setShowUserModal(false);
-    setNewUser({ name: '', email: '', password: '', role: 'Divisi Acara', divId: 'DIV-01' });
+    setNewUser({ name: '', username: '', email: '', password: '', role: 'Divisi Acara', divId: 'DIV-01' });
     setShowEmailDropdown(false);
     setShowNewUserPassword(false);
-    showToast(`Akun ${createdUser.name} berhasil dibuat.`);
+    showToast(`Akun ${createdUser.name} (@${createdUser.username}) berhasil dibuat.`);
   };
 
   const toggleUserStatus = (uid) => {
@@ -844,6 +1057,90 @@ export default function App() {
         : `RAB_${selectedDiv?.code || rabFilterDiv}_${(selectedDiv?.name || 'Divisi').replace(/\s+/g, '_')}.csv`;
 
     exportCSV(filename, headers, rows);
+  };
+
+  const handleExportAllRabCsv = (divFilter = 'ALL', statusFilter = 'ALL') => {
+    const targetDivisions = divFilter === 'ALL' ? divisions : divisions.filter((d) => d.id === divFilter);
+    const headers = [
+      'Kode Divisi',
+      'Nama Divisi',
+      'ID RAB',
+      'Tanggal',
+      'Item Kebutuhan',
+      'Qty',
+      'Harga Satuan (IDR)',
+      'Total RAB (IDR)',
+      'Terpakai (IDR)',
+      'Sisa (IDR)',
+      'Status',
+      'Catatan',
+    ];
+    const rows = [];
+    let grandTotal = 0;
+    let grandUsed = 0;
+    let totalItems = 0;
+
+    targetDivisions.forEach((div) => {
+      const divBudgets = budgets.filter(
+        (b) => b.divId === div.id && (statusFilter === 'ALL' || b.status === statusFilter)
+      );
+      if (divBudgets.length === 0) return;
+      let subTotal = 0;
+      let subUsed = 0;
+      divBudgets.forEach((b) => {
+        const rem = Math.max(0, b.total - b.used);
+        subTotal += b.total;
+        subUsed += b.used;
+        totalItems += 1;
+        rows.push([
+          div.code,
+          div.name,
+          b.id,
+          b.date || '-',
+          b.item,
+          b.qty,
+          b.unitCost,
+          b.total,
+          b.used,
+          rem,
+          b.status,
+          b.note || '-',
+        ]);
+      });
+      grandTotal += subTotal;
+      grandUsed += subUsed;
+      rows.push([
+        div.code,
+        `SUBTOTAL ${div.name.toUpperCase()}`,
+        '-',
+        '-',
+        `${divBudgets.length} Item RAB`,
+        '',
+        '',
+        subTotal,
+        subUsed,
+        Math.max(0, subTotal - subUsed),
+        '-',
+        '',
+      ]);
+    });
+
+    rows.push([
+      'ALL',
+      'GRAND TOTAL SELURUH DIVISI',
+      '-',
+      '-',
+      `${totalItems} Item RAB`,
+      '',
+      '',
+      grandTotal,
+      grandUsed,
+      Math.max(0, grandTotal - grandUsed),
+      '-',
+      '',
+    ]);
+
+    exportCSV(`Pengajuan_RAB_Keseluruhan_${activeEvent.id}.csv`, headers, rows);
   };
 
   // --- Secretariat Handlers ---
@@ -1213,11 +1510,12 @@ export default function App() {
               <div className="grid grid-cols-12 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase">
                 <div className="col-span-4 px-4 py-3 border-r border-slate-200">Task & Divisi</div>
                 <div className="col-span-2 px-3 py-3 border-r border-slate-200">Jadwal</div>
-                <div className="col-span-6 px-3 py-3 flex justify-between items-center">
+                <div className="col-span-5 px-3 py-3 flex justify-between items-center border-r border-slate-200">
                   <span>{minDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}</span>
                   <span>Gantt Timeline ({totalDays} Hari)</span>
                   <span>{maxDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}</span>
                 </div>
+                <div className="col-span-1 px-3 py-3 text-right">Aksi</div>
               </div>
 
               <div className="divide-y divide-slate-100">
@@ -1240,7 +1538,7 @@ export default function App() {
                         <input type="date" value={t.start} onChange={(e) => updateTaskField(t.id, 'start', e.target.value)} className="w-full text-[10px] border border-slate-200 rounded px-1.5 py-0.5" />
                         <input type="date" value={t.due} onChange={(e) => updateTaskField(t.id, 'due', e.target.value)} className="w-full text-[10px] border border-slate-200 rounded px-1.5 py-0.5" />
                       </div>
-                      <div className="col-span-6 px-4 py-3">
+                      <div className="col-span-5 px-4 py-3 border-r border-slate-100">
                         <div className="relative h-6 bg-slate-100 rounded-full overflow-hidden">
                           <div
                             className={`absolute top-1 bottom-1 rounded-full ${statusBarColor(t.status)} opacity-90 flex items-center justify-end pr-2 text-[10px] font-bold text-white shadow-sm transition-all`}
@@ -1250,6 +1548,24 @@ export default function App() {
                             {t.progress}%
                           </div>
                         </div>
+                      </div>
+                      <div className="col-span-1 px-2 py-3 flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setEditingTask({ ...t })}
+                          title="Edit Task"
+                          className="p-1.5 rounded-lg text-navy-700 hover:bg-slate-100 text-xs font-semibold"
+                        >
+                          <Icon name="pencil" className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTask(t.id)}
+                          title="Hapus Task"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                        >
+                          <Icon name="trash-2" className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
                   );
@@ -1383,7 +1699,10 @@ export default function App() {
                         <span className="text-[10px] font-mono text-slate-400">{t.id}</span>
                         <div className="flex items-center gap-1">
                           <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${t.priority === 'Critical' ? 'bg-red-100 text-red-700' : t.priority === 'High' ? 'bg-orange-100 text-orange-700' : 'bg-slate-100 text-slate-600'}`}>{t.priority}</span>
-                          <button onClick={() => handleDeleteTask(t.id)} title="Hapus Task" className="text-slate-300 hover:text-red-500">
+                          <button type="button" onClick={() => setEditingTask({ ...t })} title="Edit Task" className="text-slate-400 hover:text-navy-800 p-0.5">
+                            <Icon name="pencil" className="w-3 h-3" />
+                          </button>
+                          <button type="button" onClick={() => handleDeleteTask(t.id)} title="Hapus Task" className="text-slate-300 hover:text-red-500 p-0.5">
                             <Icon name="trash-2" className="w-3 h-3" />
                           </button>
                         </div>
@@ -1641,10 +1960,11 @@ export default function App() {
                           ))}
                         </select>
                       </td>
-                      <td className="px-5 py-3 text-right space-x-2">
+                      <td className="px-5 py-3 text-right space-x-2 whitespace-nowrap">
                         {l.direction === 'OUT' && (
-                          <button onClick={() => loadLetterToBuilder(l)} className="text-xs text-navy-700 hover:underline font-semibold">Preview</button>
+                          <button onClick={() => loadLetterToBuilder(l)} className="text-xs text-teal-700 hover:underline font-semibold">Preview</button>
                         )}
+                        <button type="button" onClick={() => setEditingLetter({ ...l })} className="text-xs text-navy-700 hover:underline font-semibold">Edit</button>
                         <button onClick={() => setLetters((prev) => prev.filter((x) => x.id !== l.id))} className="text-xs text-red-500 hover:underline">Hapus</button>
                       </td>
                     </tr>
@@ -1654,6 +1974,136 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {divTab === 'rab_all' && (() => {
+          const allFilteredBudgets = budgets.filter(
+            (b) =>
+              (rabAllFilterDiv === 'ALL' || b.divId === rabAllFilterDiv) &&
+              (rabAllFilterStatus === 'ALL' || b.status === rabAllFilterStatus)
+          );
+          const allTotalRab = allFilteredBudgets.reduce((s, b) => s + b.total, 0);
+          const allApprovedRab = allFilteredBudgets.filter((b) => b.status === 'Approved').reduce((s, b) => s + b.total, 0);
+          const allUsedRab = allFilteredBudgets.reduce((s, b) => s + b.used, 0);
+          const allRemainRab = Math.max(0, allTotalRab - allUsedRab);
+
+          return (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase text-slate-500">Total Pengajuan RAB (Seluruh Divisi)</p>
+                  <p className="text-lg font-bold text-navy-900 font-mono mt-1">{formatIDR(allTotalRab)}</p>
+                  <p className="text-[11px] text-slate-500">{allFilteredBudgets.length} Item Pengajuan</p>
+                </div>
+                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase text-slate-500">Total RAB Disetujui (Approved)</p>
+                  <p className="text-lg font-bold text-teal-700 font-mono mt-1">{formatIDR(allApprovedRab)}</p>
+                </div>
+                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase text-slate-500">Total Dana Terpakai</p>
+                  <p className="text-lg font-bold text-orange-600 font-mono mt-1">{formatIDR(allUsedRab)}</p>
+                </div>
+                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase text-slate-500">Sisa Anggaran Keseluruhan</p>
+                  <p className="text-lg font-bold text-emerald-700 font-mono mt-1">{formatIDR(allRemainRab)}</p>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3">
+                  <div>
+                    <h3 className="font-bold text-navy-900 text-sm">Rekap & Download Pengajuan RAB Keseluruhan (Seluruh Divisi)</h3>
+                    <p className="text-xs text-slate-500">Unduh rekap lengkap pengajuan RAB lintas seluruh divisi dalam format CSV/Excel atau Cetak PDF.</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 no-print">
+                    <select
+                      value={rabAllFilterDiv}
+                      onChange={(e) => setRabAllFilterDiv(e.target.value)}
+                      className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700 bg-white"
+                    >
+                      <option value="ALL">Semua Divisi</option>
+                      {divisions.map((d) => (
+                        <option key={d.id} value={d.id}>{d.code} — {d.name}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={rabAllFilterStatus}
+                      onChange={(e) => setRabAllFilterStatus(e.target.value)}
+                      className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700 bg-white"
+                    >
+                      <option value="ALL">Semua Status</option>
+                      <option value="Approved">Approved</option>
+                      <option value="Pending">Pending</option>
+                      <option value="Rejected">Rejected</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => handleExportAllRabCsv(rabAllFilterDiv, rabAllFilterStatus)}
+                      className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <Icon name="download" className="w-3.5 h-3.5" /> Download RAB Keseluruhan (CSV)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="bg-navy-800 hover:bg-navy-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <Icon name="printer" className="w-3.5 h-3.5" /> Cetak / PDF
+                    </button>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-slate-50 text-xs uppercase text-slate-500 font-semibold">
+                      <tr>
+                        <th className="px-5 py-3">ID</th>
+                        <th className="px-5 py-3">Divisi</th>
+                        <th className="px-5 py-3">Item Kebutuhan</th>
+                        <th className="px-5 py-3 text-right">Qty × Harga</th>
+                        <th className="px-5 py-3 text-right">Total RAB</th>
+                        <th className="px-5 py-3 text-right">Terpakai</th>
+                        <th className="px-5 py-3 text-right">Sisa</th>
+                        <th className="px-5 py-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {allFilteredBudgets.length === 0 ? (
+                        <tr>
+                          <td colSpan="8" className="px-5 py-8 text-center text-xs text-slate-400">
+                            Belum ada data pengajuan RAB untuk filter ini.
+                          </td>
+                        </tr>
+                      ) : (
+                        allFilteredBudgets.map((b) => {
+                          const div = divisions.find((d) => d.id === b.divId);
+                          const rem = Math.max(0, b.total - b.used);
+                          return (
+                            <tr key={b.id} className="hover:bg-slate-50">
+                              <td className="px-5 py-3 font-mono text-xs text-slate-500">{b.id}</td>
+                              <td className="px-5 py-3 text-xs font-semibold text-navy-900">{div?.name || b.divId}</td>
+                              <td className="px-5 py-3">
+                                <p className="text-xs font-semibold text-slate-800">{b.item}</p>
+                                {b.note && <p className="text-[11px] text-slate-400">{b.note}</p>}
+                              </td>
+                              <td className="px-5 py-3 text-right font-mono text-xs text-slate-600">{b.qty} × {formatIDR(b.unitCost)}</td>
+                              <td className="px-5 py-3 text-right font-mono text-xs font-semibold">{formatIDR(b.total)}</td>
+                              <td className="px-5 py-3 text-right font-mono text-xs text-orange-700">{formatIDR(b.used)}</td>
+                              <td className="px-5 py-3 text-right font-mono text-xs text-teal-700 font-semibold">{formatIDR(rem)}</td>
+                              <td className="px-5 py-3 text-xs">
+                                <span className={`px-2 py-0.5 rounded-full font-semibold ${b.status === 'Approved' ? 'bg-teal-100 text-teal-800' : b.status === 'Rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}`}>
+                                  {b.status}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     );
   };
@@ -1686,10 +2136,11 @@ export default function App() {
               {scopedDivId ? `Hak akses terbatas pada ${roleObj.name}.` : 'Kelola akun divisi/PIC, pengajuan & penggunaan RAB, serta persetujuan dan laporan keuangan Admin.'}
             </p>
           </div>
-          <div className="bg-white rounded-xl p-1 border border-slate-200 inline-flex gap-1">
+          <div className="bg-white rounded-xl p-1 border border-slate-200 inline-flex flex-wrap gap-1">
             {[
               { id: 'accounts', label: 'Akun Divisi & PIC', icon: 'users' },
               { id: 'rab', label: 'Pengajuan RAB & Dana', icon: 'wallet' },
+              { id: 'rab_all', label: 'Download RAB Keseluruhan', icon: 'file-spreadsheet' },
               ...(isAdmin ? [{ id: 'finance', label: 'Keuangan & Approval RAB (Admin)', icon: 'landmark' }] : []),
             ].map((t) => (
               <button
@@ -1723,6 +2174,7 @@ export default function App() {
                     <tr>
                       <th className="px-5 py-3">ID</th>
                       <th className="px-5 py-3">Nama</th>
+                      <th className="px-5 py-3">Username</th>
                       <th className="px-5 py-3">Email</th>
                       <th className="px-5 py-3">Divisi</th>
                       <th className="px-5 py-3">Role</th>
@@ -1737,8 +2189,9 @@ export default function App() {
                         <tr key={u.id} className="hover:bg-slate-50">
                           <td className="px-5 py-3 font-mono text-xs text-slate-500">{u.id}</td>
                           <td className="px-5 py-3 font-semibold text-navy-900">{u.name}</td>
+                          <td className="px-5 py-3 font-mono text-xs text-teal-700 font-semibold">@{u.username || '-'}</td>
                           <td className="px-5 py-3 text-xs text-slate-600">{u.email}</td>
-                          <td className="px-5 py-3 text-xs font-medium text-slate-700">{div?.name || u.divId}</td>
+                          <td className="px-5 py-3 text-xs font-medium text-slate-700">{u.role === 'Project Manager' ? 'Global (Semua Divisi)' : (div?.name || u.divId || '-')}</td>
                           <td className="px-5 py-3 text-xs"><span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">{u.role}</span></td>
                           <td className="px-5 py-3 text-xs">
                             <button onClick={() => isAdmin && toggleUserStatus(u.id)} className={`px-2 py-0.5 rounded-full font-semibold ${u.status === 'Active' ? 'bg-teal-50 text-teal-700' : 'bg-slate-200 text-slate-600'}`}>
@@ -1974,24 +2427,20 @@ export default function App() {
                             ) : (
                               <span className="text-[11px] text-slate-400">{b.status === 'Rejected' ? 'Ditolak' : 'Menunggu'}</span>
                             )}
-                            {isAdmin && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingRab({ ...b })}
-                                  className="text-xs text-navy-700 hover:underline font-semibold"
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteRab(b.id)}
-                                  className="text-xs text-red-500 hover:underline"
-                                >
-                                  Hapus
-                                </button>
-                              </>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => setEditingRab({ ...b })}
+                              className="text-xs text-navy-700 hover:underline font-semibold"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRab(b.id)}
+                              className="text-xs text-red-500 hover:underline"
+                            >
+                              Hapus
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -2002,6 +2451,136 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {divTab === 'rab_all' && (() => {
+          const allFilteredBudgets = budgets.filter(
+            (b) =>
+              (rabAllFilterDiv === 'ALL' || b.divId === rabAllFilterDiv) &&
+              (rabAllFilterStatus === 'ALL' || b.status === rabAllFilterStatus)
+          );
+          const allTotalRab = allFilteredBudgets.reduce((s, b) => s + b.total, 0);
+          const allApprovedRab = allFilteredBudgets.filter((b) => b.status === 'Approved').reduce((s, b) => s + b.total, 0);
+          const allUsedRab = allFilteredBudgets.reduce((s, b) => s + b.used, 0);
+          const allRemainRab = Math.max(0, allTotalRab - allUsedRab);
+
+          return (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase text-slate-500">Total Pengajuan RAB (Seluruh Divisi)</p>
+                  <p className="text-lg font-bold text-navy-900 font-mono mt-1">{formatIDR(allTotalRab)}</p>
+                  <p className="text-[11px] text-slate-500">{allFilteredBudgets.length} Item Pengajuan</p>
+                </div>
+                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase text-slate-500">Total RAB Disetujui (Approved)</p>
+                  <p className="text-lg font-bold text-teal-700 font-mono mt-1">{formatIDR(allApprovedRab)}</p>
+                </div>
+                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase text-slate-500">Total Dana Terpakai</p>
+                  <p className="text-lg font-bold text-orange-600 font-mono mt-1">{formatIDR(allUsedRab)}</p>
+                </div>
+                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase text-slate-500">Sisa Anggaran Keseluruhan</p>
+                  <p className="text-lg font-bold text-emerald-700 font-mono mt-1">{formatIDR(allRemainRab)}</p>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3">
+                  <div>
+                    <h3 className="font-bold text-navy-900 text-sm">Rekap & Download Pengajuan RAB Keseluruhan (Seluruh Divisi)</h3>
+                    <p className="text-xs text-slate-500">Unduh rekap lengkap pengajuan RAB lintas seluruh divisi dalam format CSV/Excel atau Cetak PDF.</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 no-print">
+                    <select
+                      value={rabAllFilterDiv}
+                      onChange={(e) => setRabAllFilterDiv(e.target.value)}
+                      className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700 bg-white"
+                    >
+                      <option value="ALL">Semua Divisi</option>
+                      {divisions.map((d) => (
+                        <option key={d.id} value={d.id}>{d.code} — {d.name}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={rabAllFilterStatus}
+                      onChange={(e) => setRabAllFilterStatus(e.target.value)}
+                      className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700 bg-white"
+                    >
+                      <option value="ALL">Semua Status</option>
+                      <option value="Approved">Approved</option>
+                      <option value="Pending">Pending</option>
+                      <option value="Rejected">Rejected</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => handleExportAllRabCsv(rabAllFilterDiv, rabAllFilterStatus)}
+                      className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <Icon name="download" className="w-3.5 h-3.5" /> Download RAB Keseluruhan (CSV)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="bg-navy-800 hover:bg-navy-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <Icon name="printer" className="w-3.5 h-3.5" /> Cetak / PDF
+                    </button>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-slate-50 text-xs uppercase text-slate-500 font-semibold">
+                      <tr>
+                        <th className="px-5 py-3">ID</th>
+                        <th className="px-5 py-3">Divisi</th>
+                        <th className="px-5 py-3">Item Kebutuhan</th>
+                        <th className="px-5 py-3 text-right">Qty × Harga</th>
+                        <th className="px-5 py-3 text-right">Total RAB</th>
+                        <th className="px-5 py-3 text-right">Terpakai</th>
+                        <th className="px-5 py-3 text-right">Sisa</th>
+                        <th className="px-5 py-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {allFilteredBudgets.length === 0 ? (
+                        <tr>
+                          <td colSpan="8" className="px-5 py-8 text-center text-xs text-slate-400">
+                            Belum ada data pengajuan RAB untuk filter ini.
+                          </td>
+                        </tr>
+                      ) : (
+                        allFilteredBudgets.map((b) => {
+                          const div = divisions.find((d) => d.id === b.divId);
+                          const rem = Math.max(0, b.total - b.used);
+                          return (
+                            <tr key={b.id} className="hover:bg-slate-50">
+                              <td className="px-5 py-3 font-mono text-xs text-slate-500">{b.id}</td>
+                              <td className="px-5 py-3 text-xs font-semibold text-navy-900">{div?.name || b.divId}</td>
+                              <td className="px-5 py-3">
+                                <p className="text-xs font-semibold text-slate-800">{b.item}</p>
+                                {b.note && <p className="text-[11px] text-slate-400">{b.note}</p>}
+                              </td>
+                              <td className="px-5 py-3 text-right font-mono text-xs text-slate-600">{b.qty} × {formatIDR(b.unitCost)}</td>
+                              <td className="px-5 py-3 text-right font-mono text-xs font-semibold">{formatIDR(b.total)}</td>
+                              <td className="px-5 py-3 text-right font-mono text-xs text-orange-700">{formatIDR(b.used)}</td>
+                              <td className="px-5 py-3 text-right font-mono text-xs text-teal-700 font-semibold">{formatIDR(rem)}</td>
+                              <td className="px-5 py-3 text-xs">
+                                <span className={`px-2 py-0.5 rounded-full font-semibold ${b.status === 'Approved' ? 'bg-teal-100 text-teal-800' : b.status === 'Rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}`}>
+                                  {b.status}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {divTab === 'finance' && (
           <div className="space-y-5">
@@ -2280,8 +2859,11 @@ export default function App() {
                         <div>Mulai: {k.startDate || '-'}</div>
                         <div>Due: {k.deadline}</div>
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        <button onClick={() => handleDeleteKpi(k.id)} title="Hapus KPI" className="text-slate-400 hover:text-red-600">
+                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                        <button type="button" onClick={() => setEditingKpi({ ...k })} title="Edit KPI" className="text-slate-400 hover:text-navy-800 p-1">
+                          <Icon name="pencil" className="w-4 h-4" />
+                        </button>
+                        <button type="button" onClick={() => handleDeleteKpi(k.id)} title="Hapus KPI" className="text-slate-400 hover:text-red-600 p-1">
                           <Icon name="trash-2" className="w-4 h-4" />
                         </button>
                       </td>
@@ -2431,7 +3013,10 @@ export default function App() {
                 >
                   {['Critical', 'High', 'Medium', 'Low'].map((lv) => <option key={lv} value={lv}>{lv}</option>)}
                 </select>
-                <button onClick={() => setRisks((prev) => prev.filter((x) => x.id !== r.id))} className="text-slate-300 hover:text-red-500">
+                <button type="button" onClick={() => setEditingRisk({ ...r })} title="Edit Risiko" className="text-slate-400 hover:text-navy-800 p-0.5">
+                  <Icon name="pencil" className="w-3.5 h-3.5" />
+                </button>
+                <button type="button" onClick={() => setRisks((prev) => prev.filter((x) => x.id !== r.id))} title="Hapus Risiko" className="text-slate-300 hover:text-red-500 p-0.5">
                   <Icon name="trash-2" className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -2617,6 +3202,128 @@ export default function App() {
     }
   };
 
+  if (!authUser) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-navy-900 via-[#0d2240] to-[#0a1930] flex items-center justify-center p-4">
+        {toast && (
+          <div className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold text-white flex items-center gap-2 ${toast.type === 'info' ? 'bg-navy-800' : 'bg-teal-600'}`}>
+            <Icon name="check-circle-2" className="w-4 h-4" />
+            {toast.msg}
+          </div>
+        )}
+        <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden">
+          <div className="bg-navy-900 px-6 py-5 text-white flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-teal-500 flex items-center justify-center font-bold text-base shadow">E3</div>
+              <div>
+                <h1 className="font-bold text-lg tracking-tight leading-none">EVENT<span className="text-teal-400">360</span></h1>
+                <p className="text-[11px] text-slate-300 mt-1">
+                  {loginMode === 'user' ? 'Portal Login Divisi & Project Manager' : 'Portal Login Administrator'}
+                </p>
+              </div>
+            </div>
+            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${loginMode === 'user' ? 'bg-teal-500/20 text-teal-300 border border-teal-400/30' : 'bg-indigo-500/20 text-indigo-200 border border-indigo-400/30'}`}>
+              {loginMode === 'user' ? 'User / Divisi' : 'Admin'}
+            </span>
+          </div>
+
+          <div className="px-6 pt-5">
+            <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => { setLoginMode('user'); setLoginError(''); }}
+                className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${loginMode === 'user' ? 'bg-white text-navy-900 shadow-sm' : 'text-slate-500 hover:text-navy-800'}`}
+              >
+                <Icon name="users" className="w-3.5 h-3.5" /> Login Divisi / User
+              </button>
+              <button
+                type="button"
+                onClick={() => { setLoginMode('admin'); setLoginError(''); }}
+                className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${loginMode === 'admin' ? 'bg-white text-navy-900 shadow-sm' : 'text-slate-500 hover:text-navy-800'}`}
+              >
+                <Icon name="key-round" className="w-3.5 h-3.5" /> Login Admin
+              </button>
+            </div>
+          </div>
+
+          <form onSubmit={handleLogin} className="p-6 space-y-4 text-xs">
+            {loginError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 px-3.5 py-2.5 rounded-xl flex items-center gap-2 font-medium">
+                <Icon name="alert-circle" className="w-4 h-4 shrink-0" />
+                <span>{loginError}</span>
+              </div>
+            )}
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1.5">
+                {loginMode === 'user' ? 'Username Divisi / Project Manager' : 'Username Admin'}
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                  <Icon name="user" className="w-4 h-4" />
+                </span>
+                <input
+                  required
+                  type="text"
+                  value={loginForm.username}
+                  onChange={(e) => setLoginForm((prev) => ({ ...prev, username: e.target.value }))}
+                  placeholder={loginMode === 'user' ? 'Contoh: acara, sekretariat, pm' : 'admin'}
+                  className="w-full border border-slate-300 rounded-xl pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1.5">Password</label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                  <Icon name="lock" className="w-4 h-4" />
+                </span>
+                <input
+                  required
+                  type={showLoginPassword ? 'text' : 'password'}
+                  value={loginForm.password}
+                  onChange={(e) => setLoginForm((prev) => ({ ...prev, password: e.target.value }))}
+                  placeholder="Masukkan password"
+                  className="w-full border border-slate-300 rounded-xl pl-9 pr-10 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowLoginPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  <Icon name={showLoginPassword ? 'eye' : 'eye-off'} className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2.5 rounded-xl text-sm shadow-sm flex items-center justify-center gap-2 transition-colors"
+            >
+              <Icon name="log-in" className="w-4 h-4" />
+              {loginMode === 'user' ? 'Masuk ke Portal Divisi' : 'Masuk sebagai Admin'}
+            </button>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-600 space-y-1">
+              {loginMode === 'admin' ? (
+                <>
+                  <p className="font-semibold text-navy-900">Info Login Admin Default:</p>
+                  <p>Username: <code className="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono">admin</code> • Password: <code className="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono">admin123</code></p>
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold text-navy-900">Akses Portal Divisi & PM:</p>
+                  <p>Gunakan <strong>Username</strong> & <strong>Password</strong> yang dibuat oleh Admin di menu <em>Divisions & Team → Akun Divisi & PIC</em>.</p>
+                </>
+              )}
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex bg-[#f4f6f9]">
       {toast && (
@@ -2655,18 +3362,30 @@ export default function App() {
 
         {sidebarOpen && (
           <div className="p-4 border-t border-navy-800 bg-navy-900/50 space-y-2.5">
-            <div>
-              <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1.5">Simulasi Role (RBAC)</p>
-              <select
-                value={currentRole}
-                onChange={(e) => setCurrentRole(e.target.value)}
-                className="w-full bg-navy-800 text-white text-xs border border-navy-600 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-teal-500"
-              >
-                {ROLES.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-              </select>
+            <div className="bg-navy-800/70 rounded-xl p-2.5 border border-navy-700">
+              <p className="text-xs font-bold text-white truncate">{authUser?.name}</p>
+              <p className="text-[11px] text-teal-400 font-mono truncate">@{authUser?.username} • {roleObj.name}</p>
             </div>
-            <button onClick={handleResetDemo} className="w-full text-[11px] text-slate-400 hover:text-white py-1 border border-navy-700 rounded-lg">
-              Reset Demo Data
+            {roleObj.id === 'org_admin' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const url = `${window.location.origin}/user`;
+                  navigator.clipboard?.writeText(url).catch(() => {});
+                  window.open(url, '_blank', 'noopener,noreferrer');
+                  showToast('Portal User (/user) dibuka & link disalin!');
+                }}
+                className="w-full text-[11px] text-teal-300 hover:text-white hover:bg-navy-800 py-1.5 px-2.5 border border-teal-500/40 rounded-lg flex items-center justify-center gap-1.5 font-semibold"
+              >
+                <Icon name="external-link" className="w-3.5 h-3.5" /> Portal Login User (/user)
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full text-[11px] text-red-300 hover:text-white hover:bg-red-900/40 py-1.5 px-2.5 border border-navy-700 rounded-lg flex items-center justify-center gap-1.5 font-semibold"
+            >
+              <Icon name="log-out" className="w-3.5 h-3.5" /> Keluar (Logout)
             </button>
           </div>
         )}
@@ -2912,6 +3631,17 @@ export default function App() {
                 />
               </div>
               <div>
+                <label className="font-semibold text-slate-600 block mb-1">Username Login Divisi / User *</label>
+                <input
+                  required
+                  type="text"
+                  value={newUser.username}
+                  onChange={(e) => setNewUser((prev) => ({ ...prev, username: e.target.value.toLowerCase().replace(/\s+/g, '_') }))}
+                  placeholder="Contoh: acara, logistik, pm_rizky"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                />
+              </div>
+              <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="font-semibold text-slate-600">Email Login *</label>
                   <span className="text-[11px] text-slate-400">Pilih dari riwayat email atau ketik baru</span>
@@ -2988,13 +3718,14 @@ export default function App() {
                 </div>
               </div>
               <div>
-                <label className="font-semibold text-slate-600 block mb-1">Password Sementara</label>
+                <label className="font-semibold text-slate-600 block mb-1">Password Login *</label>
                 <div className="relative">
                   <input
+                    required
                     type={showNewUserPassword ? 'text' : 'password'}
                     value={newUser.password}
                     onChange={(e) => setNewUser((prev) => ({ ...prev, password: e.target.value }))}
-                    placeholder="Minimal 8 karakter"
+                    placeholder="Buat password untuk user/divisi"
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 pr-10"
                   />
                   <button
@@ -3102,8 +3833,18 @@ export default function App() {
                 <label className="font-semibold text-slate-600 block mb-1">Nama Lengkap PIC / Koordinator *</label>
                 <input required type="text" value={editingUser.name} onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Username Login *</label>
+                  <input required type="text" value={editingUser.username || ''} onChange={(e) => setEditingUser({ ...editingUser, username: e.target.value.toLowerCase().replace(/\s+/g, '_') })} className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Password Login *</label>
+                  <input required type="text" value={editingUser.password || ''} onChange={(e) => setEditingUser({ ...editingUser, password: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono" />
+                </div>
+              </div>
               <div>
-                <label className="font-semibold text-slate-600 block mb-1">Email Login *</label>
+                <label className="font-semibold text-slate-600 block mb-1">Email *</label>
                 <input required type="email" value={editingUser.email} onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -3584,6 +4325,222 @@ export default function App() {
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button type="button" onClick={() => setShowIncomingModal(false)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
               <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-teal-600 text-white hover:bg-teal-700">Simpan ke Arsip</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingTask && (
+        <div className="fixed inset-0 bg-navy-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleSaveEditTask} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="font-bold text-navy-900">Edit Task ({editingTask.id})</h3>
+              <button type="button" onClick={() => setEditingTask(null)} className="text-slate-400 hover:text-slate-600"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Judul Tugas *</label>
+                <input required value={editingTask.title} onChange={(e) => setEditingTask({ ...editingTask, title: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Divisi</label>
+                  <select disabled={!!scopedDivId} value={editingTask.divId} onChange={(e) => setEditingTask({ ...editingTask, divId: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 disabled:bg-slate-100">
+                    {divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">PIC</label>
+                  <input value={editingTask.pic} onChange={(e) => setEditingTask({ ...editingTask, pic: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Mulai</label>
+                  <input type="date" value={editingTask.start} onChange={(e) => setEditingTask({ ...editingTask, start: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Deadline</label>
+                  <input type="date" value={editingTask.due} onChange={(e) => setEditingTask({ ...editingTask, due: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Prioritas</label>
+                  <select value={editingTask.priority} onChange={(e) => setEditingTask({ ...editingTask, priority: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    {['Critical', 'High', 'Medium', 'Low'].map((p) => <option key={p}>{p}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Status</label>
+                  <select value={editingTask.status} onChange={(e) => setEditingTask({ ...editingTask, status: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    {['Not Started', 'In Progress', 'Pending', 'Overdue', 'Completed'].map((s) => <option key={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Progress (%)</label>
+                  <input type="number" min="0" max="100" value={editingTask.progress} onChange={(e) => setEditingTask({ ...editingTask, progress: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingTask(null)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
+              <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Simpan Perubahan</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingKpi && (
+        <div className="fixed inset-0 bg-navy-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleSaveEditKpi} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="font-bold text-navy-900">Edit KPI ({editingKpi.id})</h3>
+              <button type="button" onClick={() => setEditingKpi(null)} className="text-slate-400 hover:text-slate-600"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Divisi</label>
+                  <select disabled={!!scopedDivId} value={editingKpi.divId} onChange={(e) => setEditingKpi({ ...editingKpi, divId: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 disabled:bg-slate-100">
+                    {divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">PIC</label>
+                  <input type="text" value={editingKpi.pic} onChange={(e) => setEditingKpi({ ...editingKpi, pic: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Nama Indikator KPI *</label>
+                <input required type="text" value={editingKpi.name} onChange={(e) => setEditingKpi({ ...editingKpi, name: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Job Desk</label>
+                <input type="text" value={editingKpi.jobDesk || ''} onChange={(e) => setEditingKpi({ ...editingKpi, jobDesk: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div className="grid grid-cols-4 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Target</label>
+                  <input type="number" value={editingKpi.target} onChange={(e) => setEditingKpi({ ...editingKpi, target: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Realisasi</label>
+                  <input type="number" value={editingKpi.actual} onChange={(e) => setEditingKpi({ ...editingKpi, actual: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Satuan</label>
+                  <input type="text" value={editingKpi.unit} onChange={(e) => setEditingKpi({ ...editingKpi, unit: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Bobot (%)</label>
+                  <input type="number" value={editingKpi.weight} onChange={(e) => setEditingKpi({ ...editingKpi, weight: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Tanggal Mulai</label>
+                  <input type="date" value={editingKpi.startDate || ''} onChange={(e) => setEditingKpi({ ...editingKpi, startDate: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Deadline</label>
+                  <input type="date" value={editingKpi.deadline} onChange={(e) => setEditingKpi({ ...editingKpi, deadline: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingKpi(null)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
+              <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Simpan Perubahan</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingRisk && (
+        <div className="fixed inset-0 bg-navy-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleSaveEditRisk} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="font-bold text-navy-900">Edit Risiko ({editingRisk.id})</h3>
+              <button type="button" onClick={() => setEditingRisk(null)} className="text-slate-400 hover:text-slate-600"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Judul / Indikasi Risiko *</label>
+                <input required value={editingRisk.title} onChange={(e) => setEditingRisk({ ...editingRisk, title: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Divisi Terkait</label>
+                  <select value={editingRisk.div} onChange={(e) => setEditingRisk({ ...editingRisk, div: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    {divisions.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Level Risiko</label>
+                  <select value={editingRisk.level} onChange={(e) => setEditingRisk({ ...editingRisk, level: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    {['Critical', 'High', 'Medium', 'Low'].map((lv) => <option key={lv}>{lv}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Risk Owner / PIC</label>
+                <input value={editingRisk.owner} onChange={(e) => setEditingRisk({ ...editingRisk, owner: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Rencana Mitigasi</label>
+                <textarea rows="2" value={editingRisk.mitigation} onChange={(e) => setEditingRisk({ ...editingRisk, mitigation: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingRisk(null)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
+              <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Simpan Perubahan</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingLetter && (
+        <div className="fixed inset-0 bg-navy-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleSaveEditLetter} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="font-bold text-navy-900">Edit Surat ({editingLetter.id})</h3>
+              <button type="button" onClick={() => setEditingLetter(null)} className="text-slate-400 hover:text-slate-600"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Nomor Surat</label>
+                  <input value={editingLetter.number} onChange={(e) => setEditingLetter({ ...editingLetter, number: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Jenis Surat</label>
+                  <input value={editingLetter.type} onChange={(e) => setEditingLetter({ ...editingLetter, type: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Perihal *</label>
+                <input required value={editingLetter.subject} onChange={(e) => setEditingLetter({ ...editingLetter, subject: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Tujuan / Pengirim</label>
+                <input value={editingLetter.recipient} onChange={(e) => setEditingLetter({ ...editingLetter, recipient: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Tanggal</label>
+                  <input type="date" value={editingLetter.date} onChange={(e) => setEditingLetter({ ...editingLetter, date: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Status</label>
+                  <select value={editingLetter.status} onChange={(e) => setEditingLetter({ ...editingLetter, status: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    {['SECRETARIAT REVIEW', 'LEADERSHIP APPROVAL', 'SIGNED', 'ISSUED', 'ARCHIVED'].map((st) => <option key={st}>{st}</option>)}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingLetter(null)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
+              <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Simpan Perubahan</button>
             </div>
           </form>
         </div>

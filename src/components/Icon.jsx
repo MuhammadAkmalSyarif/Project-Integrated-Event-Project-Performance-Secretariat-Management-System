@@ -47,6 +47,12 @@ import {
   Mail,
   MessageCircle,
   ExternalLink,
+  LogOut,
+  LogIn,
+  Lock,
+  User,
+  KeyRound,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -98,6 +104,12 @@ const ICON_MAP = {
   mail: Mail,
   'message-circle': MessageCircle,
   'external-link': ExternalLink,
+  'log-out': LogOut,
+  'log-in': LogIn,
+  lock: Lock,
+  user: User,
+  'key-round': KeyRound,
+  'file-spreadsheet': FileSpreadsheet,
 };
 
 export default function Icon({ name, className = 'w-4 h-4' }) {
