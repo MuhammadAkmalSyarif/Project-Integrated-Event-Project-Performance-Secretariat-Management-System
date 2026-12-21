@@ -3755,7 +3755,9 @@ export default function App() {
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Divisi Kewenangan</label>
                   <select value={newUser.divId} onChange={(e) => setNewUser({ ...newUser, divId: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                    {divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    {divisions
+                      .filter((d) => d.id !== 'DIV-02' && d.name?.trim().toLowerCase() !== 'sekretariat')
+                      .map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                   </select>
                 </div>
                 <div>
@@ -3763,7 +3765,9 @@ export default function App() {
                   <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
                     <option>Admin</option>
                     <option>Project Manager</option>
-                    {divisions.map((d) => <option key={d.id} value={`Divisi ${d.name}`}>{`Divisi ${d.name}`}</option>)}
+                    {divisions
+                      .filter((d) => d.id !== 'DIV-02' && d.name?.trim().toLowerCase() !== 'sekretariat')
+                      .map((d) => <option key={d.id} value={`Divisi ${d.name}`}>{`Divisi ${d.name}`}</option>)}
                   </select>
                 </div>
               </div>
