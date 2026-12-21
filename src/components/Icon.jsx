@@ -43,6 +43,10 @@ import {
   Copy,
   Check,
   Sparkles,
+  ChevronDown,
+  Mail,
+  MessageCircle,
+  ExternalLink,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -90,6 +94,10 @@ const ICON_MAP = {
   copy: Copy,
   check: Check,
   sparkles: Sparkles,
+  'chevron-down': ChevronDown,
+  mail: Mail,
+  'message-circle': MessageCircle,
+  'external-link': ExternalLink,
 };
 
 export default function Icon({ name, className = 'w-4 h-4' }) {
