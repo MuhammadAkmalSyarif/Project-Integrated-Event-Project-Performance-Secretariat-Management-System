@@ -66,6 +66,7 @@ export default function App() {
   const [newCoreMember, setNewCoreMember] = useState({ position: '', name: '' });
 
   const [showRabModal, setShowRabModal] = useState(false);
+  const [editingRab, setEditingRab] = useState(null);
   const [newRab, setNewRab] = useState({ divId: 'DIV-01', item: '', qty: 1, unitCost: 1000000, note: '' });
   const [showUseFundModal, setShowUseFundModal] = useState(false);
   const [useFundData, setUseFundData] = useState({ rabId: '', amount: 0, desc: '' });
@@ -123,12 +124,14 @@ export default function App() {
 
   const activeEvent = useMemo(() => events.find((e) => e.id === selectedEventId) || events[0], [events, selectedEventId]);
   const roleObj = useMemo(() => ROLES.find((r) => r.id === currentRole) || ROLES[0], [currentRole]);
-  const isGlobalRole = ['org_admin', 'pm', 'secretariat'].includes(currentRole);
+  const isGlobalRole = ['org_admin', 'pm'].includes(currentRole);
   const scopedDivId = isGlobalRole ? null : roleObj.divId;
 
   useEffect(() => {
     if (currentRole === 'super_admin') {
       setCurrentRole('org_admin');
+    } else if (currentRole === 'secretariat') {
+      setCurrentRole('div_sekretariat');
     }
   }, [currentRole, setCurrentRole]);
 
@@ -640,6 +643,38 @@ export default function App() {
   const handleApproveRab = (rabId, newStatus) => {
     setBudgets((prev) => prev.map((b) => (b.id === rabId ? { ...b, status: newStatus } : b)));
     showToast(`RAB ${rabId} diubah menjadi ${newStatus}.`);
+  };
+
+  const handleSaveEditRab = (e) => {
+    e.preventDefault();
+    if (!editingRab || !editingRab.item.trim()) return;
+    const qty = Math.max(1, Number(editingRab.qty) || 1);
+    const unitCost = Math.max(0, Number(editingRab.unitCost) || 0);
+    const used = Math.max(0, Number(editingRab.used) || 0);
+    setBudgets((prev) =>
+      prev.map((b) =>
+        b.id === editingRab.id
+          ? {
+              ...b,
+              divId: editingRab.divId,
+              item: editingRab.item.trim(),
+              qty,
+              unitCost,
+              total: qty * unitCost,
+              used,
+              status: editingRab.status,
+              note: editingRab.note || '',
+            }
+          : b
+      )
+    );
+    showToast(`RAB ${editingRab.id} berhasil diperbarui.`);
+    setEditingRab(null);
+  };
+
+  const handleDeleteRab = (rabId) => {
+    setBudgets((prev) => prev.filter((b) => b.id !== rabId));
+    showToast(`RAB ${rabId} berhasil dihapus.`);
   };
 
   const handleOpenUseFund = (rab) => {
@@ -1631,7 +1666,15 @@ export default function App() {
     const totalRabUsed = budgets.reduce((s, b) => s + b.used, 0);
     const isAdmin = currentRole === 'org_admin';
     const visibleBudgets = scopedDivId ? budgets.filter((b) => b.divId === scopedDivId) : budgets;
-    const visibleAccounts = scopedDivId ? userAccounts.filter((u) => u.divId === scopedDivId) : userAccounts;
+    const visibleAccounts = scopedDivId
+      ? userAccounts.filter((u) => {
+          if (u.divId !== scopedDivId) return false;
+          if (u.role === 'Sekretariat' && scopedDivId !== 'DIV-02') return false;
+          const matchedRole = ROLES.find((r) => r.name === u.role);
+          if (matchedRole && matchedRole.divId && matchedRole.divId !== scopedDivId) return false;
+          return true;
+        })
+      : userAccounts;
     const visibleDivisionScores = scopedDivId ? divisionScores.filter((d) => d.id === scopedDivId) : divisionScores;
 
     return (
@@ -1923,13 +1966,33 @@ export default function App() {
                           </span>
                         </td>
                         <td className="px-5 py-3 text-right">
-                          {b.status === 'Approved' ? (
-                            <button onClick={() => handleOpenUseFund(b)} className="px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-900 text-white text-[11px] font-semibold">
-                              Gunakan Dana
-                            </button>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">Menunggu</span>
-                          )}
+                          <div className="inline-flex items-center justify-end gap-2.5">
+                            {b.status === 'Approved' ? (
+                              <button onClick={() => handleOpenUseFund(b)} className="px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-900 text-white text-[11px] font-semibold">
+                                Gunakan Dana
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">{b.status === 'Rejected' ? 'Ditolak' : 'Menunggu'}</span>
+                            )}
+                            {isAdmin && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingRab({ ...b })}
+                                  className="text-xs text-navy-700 hover:underline font-semibold"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteRab(b.id)}
+                                  className="text-xs text-red-500 hover:underline"
+                                >
+                                  Hapus
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -2957,7 +3020,6 @@ export default function App() {
                   <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
                     <option>Admin</option>
                     <option>Project Manager</option>
-                    <option>Sekretariat</option>
                     {divisions.map((d) => <option key={d.id} value={`Divisi ${d.name}`}>{`Divisi ${d.name}`}</option>)}
                   </select>
                 </div>
@@ -3056,7 +3118,6 @@ export default function App() {
                   <select value={editingUser.role} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
                     <option>Admin</option>
                     <option>Project Manager</option>
-                    <option>Sekretariat</option>
                     {divisions.map((d) => <option key={d.id} value={`Divisi ${d.name}`}>{`Divisi ${d.name}`}</option>)}
                   </select>
                 </div>
@@ -3261,6 +3322,75 @@ export default function App() {
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button type="button" onClick={() => setShowRabModal(false)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
               <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-teal-600 text-white hover:bg-teal-700">Kirim Ajuan RAB</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingRab && (
+        <div className="fixed inset-0 bg-navy-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleSaveEditRab} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="font-bold text-navy-900">Edit RAB ({editingRab.id})</h3>
+              <button type="button" onClick={() => setEditingRab(null)} className="text-slate-400 hover:text-slate-600"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Divisi Pengaju</label>
+                <select
+                  value={editingRab.divId}
+                  onChange={(e) => setEditingRab({ ...editingRab, divId: e.target.value })}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                >
+                  {divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Nama Item / Kebutuhan RAB *</label>
+                <input
+                  required
+                  type="text"
+                  value={editingRab.item}
+                  onChange={(e) => setEditingRab({ ...editingRab, item: e.target.value })}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Qty</label>
+                  <input type="number" min="1" value={editingRab.qty} onChange={(e) => setEditingRab({ ...editingRab, qty: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Harga Satuan (IDR)</label>
+                  <input type="number" min="0" value={editingRab.unitCost} onChange={(e) => setEditingRab({ ...editingRab, unitCost: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Dana Terpakai (IDR)</label>
+                  <input type="number" min="0" value={editingRab.used} onChange={(e) => setEditingRab({ ...editingRab, used: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Status RAB</label>
+                  <select value={editingRab.status} onChange={(e) => setEditingRab({ ...editingRab, status: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    <option value="Pending">Pending</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Rejected">Rejected</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Catatan / Keterangan</label>
+                <input type="text" value={editingRab.note || ''} onChange={(e) => setEditingRab({ ...editingRab, note: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 flex justify-between items-center font-semibold">
+                <span>Total Estimasi RAB:</span>
+                <span className="text-teal-700 font-mono">{formatIDR((Number(editingRab.qty) || 1) * (Number(editingRab.unitCost) || 0))}</span>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingRab(null)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
+              <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Simpan Perubahan</button>
             </div>
           </form>
         </div>

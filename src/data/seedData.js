@@ -1,7 +1,6 @@
 export const ROLES = [
   { id: 'org_admin', name: 'Admin', badge: 'bg-indigo-100 text-indigo-800', perms: ['all'], divId: null },
   { id: 'pm', name: 'Project Manager', badge: 'bg-blue-100 text-blue-800', perms: ['dashboard', 'events', 'divisions', 'kpi', 'timeline', 'tasks', 'scoring', 'documents', 'risks', 'reports'], divId: null },
-  { id: 'secretariat', name: 'Sekretariat', badge: 'bg-teal-100 text-teal-800', perms: ['dashboard', 'secretariat', 'documents', 'events', 'timeline'], divId: 'DIV-02' },
   { id: 'div_acara', name: 'Divisi Acara', badge: 'bg-amber-100 text-amber-800', perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'scoring', 'secretariat', 'documents'], divId: 'DIV-01' },
   { id: 'div_sekretariat', name: 'Divisi Sekretariat', badge: 'bg-amber-100 text-amber-800', perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'secretariat', 'documents'], divId: 'DIV-02' },
   { id: 'div_media', name: 'Divisi Media & Publikasi', badge: 'bg-amber-100 text-amber-800', perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'scoring', 'documents'], divId: 'DIV-03' },
@@ -117,7 +116,7 @@ export const INITIAL_TRANSACTIONS = [];
 
 export const INITIAL_USER_ACCOUNTS = [
   { id: 'USR-01', name: 'Rina Kusuma', email: 'rina.acara@event360.or.id', role: 'Divisi Acara', divId: 'DIV-01', status: 'Active' },
-  { id: 'USR-02', name: 'Hendra Wijaya', email: 'hendra.sek@event360.or.id', role: 'Sekretariat', divId: 'DIV-02', status: 'Active' },
+  { id: 'USR-02', name: 'Hendra Wijaya', email: 'hendra.sek@event360.or.id', role: 'Divisi Sekretariat', divId: 'DIV-02', status: 'Active' },
   { id: 'USR-03', name: 'Fajar Nugroho', email: 'fajar.media@event360.or.id', role: 'Divisi Media & Publikasi', divId: 'DIV-03', status: 'Active' },
   { id: 'USR-04', name: 'Dewi Lestari', email: 'dewi.spn@event360.or.id', role: 'Divisi Sponsorship & Kemitraan', divId: 'DIV-04', status: 'Active' },
 ];
