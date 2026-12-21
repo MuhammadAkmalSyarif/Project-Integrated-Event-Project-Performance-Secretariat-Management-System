@@ -64,6 +64,7 @@ export default function App() {
   const [showUserModal, setShowUserModal] = useState(false);
   const [newUser, setNewUser] = useState({ name: '', username: '', email: '', password: '', role: 'Divisi Acara', divId: 'DIV-01' });
   const [savedEmails, setSavedEmails] = usePersistedState('savedEmails', []);
+  const [hiddenEmails, setHiddenEmails] = usePersistedState('hiddenEmails', []);
   const [showEmailDropdown, setShowEmailDropdown] = useState(false);
   const [showNewUserPassword, setShowNewUserPassword] = useState(false);
   const [shareTargetAccount, setShareTargetAccount] = useState(null);
@@ -711,8 +712,11 @@ export default function App() {
       status: 'Active',
     };
     setUserAccounts([createdUser, ...userAccounts]);
-    if (normalizedEmail && !savedEmails.some((em) => em.toLowerCase() === normalizedEmail.toLowerCase())) {
-      setSavedEmails([normalizedEmail, ...savedEmails]);
+    if (normalizedEmail) {
+      setHiddenEmails((prev) => prev.filter((em) => em.toLowerCase() !== normalizedEmail.toLowerCase()));
+      if (!savedEmails.some((em) => em.toLowerCase() === normalizedEmail.toLowerCase())) {
+        setSavedEmails([normalizedEmail, ...savedEmails]);
+      }
     }
     setShowUserModal(false);
     setNewUser({ name: '', username: '', email: '', password: '', role: 'Divisi Acara', divId: 'DIV-01' });
@@ -3570,12 +3574,22 @@ export default function App() {
       )}
 
       {showUserModal && (() => {
+        const hiddenSet = new Set(hiddenEmails.map((em) => em.toLowerCase()));
         const allKnownEmails = Array.from(
           new Set([
             ...savedEmails,
             ...userAccounts.map((u) => u.email).filter(Boolean),
           ])
-        );
+        ).filter((em) => !hiddenSet.has(em.toLowerCase()));
+        const handleRemoveEmailHistory = (emailToRemove) => {
+          const lower = emailToRemove.toLowerCase();
+          setSavedEmails((prev) => prev.filter((em) => em.toLowerCase() !== lower));
+          setHiddenEmails((prev) => (prev.some((em) => em.toLowerCase() === lower) ? prev : [...prev, lower]));
+          if (newUser.email.trim().toLowerCase() === lower) {
+            setNewUser((prev) => ({ ...prev, email: '' }));
+          }
+          showToast(`Email ${emailToRemove} dihapus dari daftar riwayat.`, 'info');
+        };
         const query = newUser.email.trim().toLowerCase();
         const filteredEmails = query
           ? allKnownEmails.filter((em) => em.toLowerCase().includes(query) && em.toLowerCase() !== query)
@@ -3671,18 +3685,35 @@ export default function App() {
                           </button>
                         )}
                         {filteredEmails.map((em) => (
-                          <button
+                          <div
                             key={em}
-                            type="button"
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              setNewUser((prev) => ({ ...prev, email: em }));
-                              setShowEmailDropdown(false);
-                            }}
-                            className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-700 truncate block"
+                            className="flex items-center justify-between gap-1 px-3 py-1.5 hover:bg-slate-50 group"
                           >
-                            {em}
-                          </button>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setNewUser((prev) => ({ ...prev, email: em }));
+                                setShowEmailDropdown(false);
+                              }}
+                              className="flex-1 min-w-0 text-left text-slate-700 truncate"
+                            >
+                              {em}
+                            </button>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleRemoveEmailHistory(em);
+                              }}
+                              title={`Hapus ${em} dari daftar`}
+                              aria-label={`Hapus ${em} dari daftar`}
+                              className="text-slate-400 hover:text-red-500 p-1 rounded hover:bg-red-50 shrink-0 transition-colors"
+                            >
+                              <Icon name="trash-2" className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         ))}
                       </div>
                     )}
