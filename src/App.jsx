@@ -12,6 +12,7 @@ import {
   INITIAL_TRANSACTIONS,
   INITIAL_USER_ACCOUNTS,
   INITIAL_EVALUATION,
+  INITIAL_COMMITTEE_CORE,
 } from './data/seedData.js';
 import {
   STORAGE_KEY,
@@ -37,6 +38,7 @@ export default function App() {
   const [budgets, setBudgets] = usePersistedState('budgets', INITIAL_BUDGETS);
   const [transactions, setTransactions] = usePersistedState('transactions', INITIAL_TRANSACTIONS);
   const [evaluation, setEvaluation] = usePersistedState('evaluation', INITIAL_EVALUATION);
+  const [committeeCore, setCommitteeCore] = usePersistedState('committeeCore', INITIAL_COMMITTEE_CORE);
 
   const [toast, setToast] = useState(null);
   const showToast = (msg, type = 'success') => {
@@ -53,6 +55,11 @@ export default function App() {
   const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'Divisi Acara', divId: 'DIV-01' });
   const [editingUser, setEditingUser] = useState(null);
   const [editingDivision, setEditingDivision] = useState(null);
+  const [showAddDivisionModal, setShowAddDivisionModal] = useState(false);
+  const [newDivision, setNewDivision] = useState({ code: '', name: '', coordinator: '', members: 5, kpiWeight: 10 });
+  const [editingCoreMember, setEditingCoreMember] = useState(null);
+  const [showAddCoreModal, setShowAddCoreModal] = useState(false);
+  const [newCoreMember, setNewCoreMember] = useState({ position: '', name: '' });
 
   const [showRabModal, setShowRabModal] = useState(false);
   const [newRab, setNewRab] = useState({ divId: 'DIV-01', item: '', qty: 1, unitCost: 1000000, note: '' });
@@ -438,6 +445,78 @@ export default function App() {
     );
     showToast(`Divisi ${editingDivision.name} berhasil diperbarui.`);
     setEditingDivision(null);
+  };
+
+  const handleUpdateDivisionWeight = (divId, weight) => {
+    const num = Math.max(0, Math.min(100, Number(weight) || 0));
+    setDivisions((prev) => prev.map((d) => (d.id === divId ? { ...d, kpiWeight: num } : d)));
+  };
+
+  const handleAddDivision = (e) => {
+    e.preventDefault();
+    if (!newDivision.name.trim() || !newDivision.code.trim()) return;
+    const maxNum = divisions.reduce((max, d) => {
+      const m = parseInt(String(d.id).replace('DIV-', ''), 10);
+      return Number.isFinite(m) && m > max ? m : max;
+    }, 0);
+    const created = {
+      id: `DIV-${String(maxNum + 1).padStart(2, '0')}`,
+      name: newDivision.name.trim(),
+      code: newDivision.code.trim().toUpperCase(),
+      coordinator: newDivision.coordinator.trim() || '-',
+      members: Number(newDivision.members) || 0,
+      kpiWeight: Math.max(0, Math.min(100, Number(newDivision.kpiWeight) || 0)),
+      timelineScore: 0,
+      taskScore: 0,
+      qualityScore: 0,
+      collabScore: 0,
+    };
+    setDivisions((prev) => [...prev, created]);
+    setNewDivision({ code: '', name: '', coordinator: '', members: 5, kpiWeight: 10 });
+    setShowAddDivisionModal(false);
+    showToast(`Divisi ${created.name} berhasil ditambahkan ke susunan panitia.`);
+  };
+
+  const handleDeleteDivision = (div) => {
+    if (divisions.length <= 1) {
+      showToast('Minimal harus ada 1 divisi dalam susunan panitia.', 'error');
+      return;
+    }
+    setDivisions((prev) => prev.filter((d) => d.id !== div.id));
+    showToast(`Divisi ${div.name} dihapus dari susunan panitia.`);
+  };
+
+  const handleSaveCoreMember = (e) => {
+    e.preventDefault();
+    if (!editingCoreMember || !editingCoreMember.position.trim() || !editingCoreMember.name.trim()) return;
+    setCommitteeCore((prev) =>
+      prev.map((c) =>
+        c.id === editingCoreMember.id
+          ? { ...c, position: editingCoreMember.position.trim(), name: editingCoreMember.name.trim() }
+          : c
+      )
+    );
+    showToast(`${editingCoreMember.position} berhasil diperbarui.`);
+    setEditingCoreMember(null);
+  };
+
+  const handleAddCoreMember = (e) => {
+    e.preventDefault();
+    if (!newCoreMember.position.trim() || !newCoreMember.name.trim()) return;
+    const created = {
+      id: `CORE-${Date.now()}`,
+      position: newCoreMember.position.trim(),
+      name: newCoreMember.name.trim(),
+    };
+    setCommitteeCore((prev) => [...prev, created]);
+    setNewCoreMember({ position: '', name: '' });
+    setShowAddCoreModal(false);
+    showToast(`${created.position} berhasil ditambahkan.`);
+  };
+
+  const handleDeleteCoreMember = (id) => {
+    setCommitteeCore((prev) => prev.filter((c) => c.id !== id));
+    showToast('Pengurus inti berhasil dihapus.');
   };
 
   const handleAddRab = (e) => {
@@ -1422,30 +1501,163 @@ export default function App() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {visibleDivisionScores.map((d) => (
-                <div key={d.id} className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-2">
-                  <div className="flex justify-between items-start gap-2">
-                    <span className="text-[11px] font-mono text-slate-400">{d.code}</span>
-                    <div className="flex items-center gap-1.5">
+            {(() => {
+              const totalBobot = divisions.reduce((sum, d) => sum + (Number(d.kpiWeight) || 0), 0);
+              const visibleDivisions = scopedDivId ? divisions.filter((d) => d.id === scopedDivId) : divisions;
+              const isWeightValid = totalBobot === 100;
+              return (
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3">
+                    <div>
+                      <h3 className="font-bold text-navy-900 text-sm">Susunan Panitia & Bobot Divisi</h3>
+                      <p className="text-xs text-slate-500">Kelola pengurus inti panitia, koordinator tiap divisi, jumlah anggota, dan bobot penilaian masing-masing divisi.</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                          isWeightValid
+                            ? 'bg-teal-50 text-teal-700 border-teal-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                        }`}
+                      >
+                        Total Bobot: {totalBobot}% {isWeightValid ? '✓' : '(Ideal: 100%)'}
+                      </span>
                       {isAdmin && (
                         <button
                           type="button"
-                          onClick={() => setEditingDivision({ ...d })}
-                          className="text-[11px] text-navy-700 hover:text-navy-900 font-semibold px-1.5 py-0.5 rounded hover:bg-slate-100"
+                          onClick={() => setShowAddDivisionModal(true)}
+                          className="bg-navy-800 hover:bg-navy-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5"
                         >
-                          Edit
+                          <Icon name="plus" className="w-3.5 h-3.5" /> Tambah Divisi
                         </button>
                       )}
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${d.category.color}`}>{d.finalScore}</span>
                     </div>
                   </div>
-                  <h4 className="font-bold text-navy-900 text-sm">{d.name}</h4>
-                  <p className="text-xs text-slate-500">Koord: {d.coordinator}</p>
-                  <p className="text-xs text-slate-500">{d.members} Anggota • Bobot {d.kpiWeight}%</p>
+
+                  {!scopedDivId && (
+                    <div className="px-5 py-4 bg-slate-50/70 border-b border-slate-100 space-y-3">
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Pengurus Inti Panitia</span>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAddCoreModal(true)}
+                            className="text-xs font-semibold text-navy-700 hover:text-navy-900 flex items-center gap-1"
+                          >
+                            <Icon name="plus" className="w-3.5 h-3.5" /> Tambah Jabatan
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        {committeeCore.map((c) => (
+                          <div key={c.id} className="bg-white rounded-lg border border-slate-200 p-3 flex justify-between items-start gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide truncate">{c.position}</p>
+                              <p className="text-sm font-bold text-navy-900 truncate mt-0.5">{c.name}</p>
+                            </div>
+                            {isAdmin && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingCoreMember({ ...c })}
+                                  title="Edit"
+                                  className="p-1 text-slate-400 hover:text-navy-800 rounded hover:bg-slate-100"
+                                >
+                                  <Icon name="pencil" className="w-3.5 h-3.5" />
+                                </button>
+                                {committeeCore.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteCoreMember(c.id)}
+                                    title="Hapus"
+                                    className="p-1 text-slate-400 hover:text-red-600 rounded hover:bg-red-50"
+                                  >
+                                    <Icon name="trash-2" className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-slate-50 text-xs uppercase text-slate-500 font-semibold">
+                        <tr>
+                          <th className="px-5 py-3">Kode</th>
+                          <th className="px-5 py-3">Divisi Panitia</th>
+                          <th className="px-5 py-3">Koordinator</th>
+                          <th className="px-5 py-3 text-center">Anggota</th>
+                          <th className="px-5 py-3 text-center">Bobot (%)</th>
+                          <th className="px-5 py-3 text-center">Skor</th>
+                          {isAdmin && <th className="px-5 py-3 text-right">Aksi</th>}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {visibleDivisions.map((d) => {
+                          const scoreObj = divisionScores.find((s) => s.id === d.id);
+                          return (
+                            <tr key={d.id} className="hover:bg-slate-50">
+                              <td className="px-5 py-3">
+                                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">{d.code}</span>
+                              </td>
+                              <td className="px-5 py-3 font-bold text-navy-900">{d.name}</td>
+                              <td className="px-5 py-3 text-xs text-slate-700 font-medium">{d.coordinator}</td>
+                              <td className="px-5 py-3 text-xs text-slate-600 text-center">{d.members} Orang</td>
+                              <td className="px-5 py-3 text-center">
+                                {isAdmin ? (
+                                  <div className="inline-flex items-center gap-1">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={100}
+                                      value={d.kpiWeight}
+                                      onChange={(e) => handleUpdateDivisionWeight(d.id, e.target.value)}
+                                      className="w-16 text-center border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold text-navy-900 focus:outline-none focus:ring-2 focus:ring-navy-800/20"
+                                    />
+                                    <span className="text-xs text-slate-500 font-semibold">%</span>
+                                  </div>
+                                ) : (
+                                  <span className="text-xs font-bold text-navy-900">{d.kpiWeight}%</span>
+                                )}
+                              </td>
+                              <td className="px-5 py-3 text-center">
+                                {scoreObj && (
+                                  <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold border ${scoreObj.category.color}`}>
+                                    {scoreObj.finalScore}
+                                  </span>
+                                )}
+                              </td>
+                              {isAdmin && (
+                                <td className="px-5 py-3 text-right space-x-3 whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingDivision({ ...d })}
+                                    className="text-xs text-navy-700 hover:underline font-semibold"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteDivision(d)}
+                                    className="text-xs text-red-500 hover:underline"
+                                  >
+                                    Hapus
+                                  </button>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              ))}
-            </div>
+              );
+            })()}
           </div>
         )}
 
@@ -2463,6 +2675,97 @@ export default function App() {
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button type="button" onClick={() => setEditingDivision(null)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
               <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Simpan Perubahan</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showAddDivisionModal && (
+        <div className="fixed inset-0 bg-navy-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleAddDivision} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="font-bold text-navy-900">Tambah Divisi Panitia</h3>
+              <button type="button" onClick={() => setShowAddDivisionModal(false)} className="text-slate-400 hover:text-slate-600"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Kode *</label>
+                  <input required type="text" maxLength={5} value={newDivision.code} onChange={(e) => setNewDivision({ ...newDivision, code: e.target.value })} placeholder="KON" className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono uppercase" />
+                </div>
+                <div className="col-span-2">
+                  <label className="font-semibold text-slate-600 block mb-1">Nama Divisi *</label>
+                  <input required type="text" value={newDivision.name} onChange={(e) => setNewDivision({ ...newDivision, name: e.target.value })} placeholder="Contoh: Konsumsi" className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Koordinator Divisi *</label>
+                <input required type="text" value={newDivision.coordinator} onChange={(e) => setNewDivision({ ...newDivision, coordinator: e.target.value })} placeholder="Nama koordinator" className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Jumlah Anggota</label>
+                  <input required type="number" min={0} value={newDivision.members} onChange={(e) => setNewDivision({ ...newDivision, members: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Bobot KPI (%)</label>
+                  <input required type="number" min={0} max={100} value={newDivision.kpiWeight} onChange={(e) => setNewDivision({ ...newDivision, kpiWeight: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button type="button" onClick={() => setShowAddDivisionModal(false)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
+              <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Tambah Divisi</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingCoreMember && (
+        <div className="fixed inset-0 bg-navy-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleSaveCoreMember} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="font-bold text-navy-900">Edit Pengurus Inti Panitia</h3>
+              <button type="button" onClick={() => setEditingCoreMember(null)} className="text-slate-400 hover:text-slate-600"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Jabatan *</label>
+                <input required type="text" value={editingCoreMember.position} onChange={(e) => setEditingCoreMember({ ...editingCoreMember, position: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Nama Lengkap *</label>
+                <input required type="text" value={editingCoreMember.name} onChange={(e) => setEditingCoreMember({ ...editingCoreMember, name: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingCoreMember(null)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
+              <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Simpan Perubahan</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showAddCoreModal && (
+        <div className="fixed inset-0 bg-navy-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleAddCoreMember} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="font-bold text-navy-900">Tambah Pengurus Inti Panitia</h3>
+              <button type="button" onClick={() => setShowAddCoreModal(false)} className="text-slate-400 hover:text-slate-600"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Jabatan *</label>
+                <input required type="text" value={newCoreMember.position} onChange={(e) => setNewCoreMember({ ...newCoreMember, position: e.target.value })} placeholder="Contoh: Wakil Ketua Panitia" className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Nama Lengkap *</label>
+                <input required type="text" value={newCoreMember.name} onChange={(e) => setNewCoreMember({ ...newCoreMember, name: e.target.value })} placeholder="Nama lengkap" className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button type="button" onClick={() => setShowAddCoreModal(false)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
+              <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Tambah Jabatan</button>
             </div>
           </form>
         </div>

@@ -134,3 +134,10 @@ export const INITIAL_EVALUATION = {
   recommendations: 'Terapkan checkpoint H-14 untuk seluruh MoU sponsor dan media partner pada event berikutnya.',
   rating: 4.5,
 };
+
+export const INITIAL_COMMITTEE_CORE = [
+  { id: 'CORE-01', position: 'Penanggung Jawab', name: 'Dr. H. Ahmad Fauzi' },
+  { id: 'CORE-02', position: 'Ketua Panitia', name: 'Rizky Pratama, M.M.' },
+  { id: 'CORE-03', position: 'Sekretaris Umum', name: 'Hendra Wijaya' },
+  { id: 'CORE-04', position: 'Bendahara Umum', name: 'Siti Aminah, S.Psi.' },
+];
