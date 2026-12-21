@@ -37,6 +37,12 @@ import {
   X,
   ShieldAlert,
   RotateCcw,
+  Eye,
+  EyeOff,
+  Share2,
+  Copy,
+  Check,
+  Sparkles,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -78,6 +84,12 @@ const ICON_MAP = {
   x: X,
   'shield-alert': ShieldAlert,
   'rotate-ccw': RotateCcw,
+  eye: Eye,
+  'eye-off': EyeOff,
+  'share-2': Share2,
+  copy: Copy,
+  check: Check,
+  sparkles: Sparkles,
 };
 
 export default function Icon({ name, className = 'w-4 h-4' }) {
