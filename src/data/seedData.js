@@ -113,12 +113,7 @@ export const INITIAL_BUDGETS = [
   { id: 'RAB-003', divId: 'DIV-06', item: 'Sewa Sound System & Lighting Tambahan', qty: 2, unitCost: 9000000, total: 18000000, used: 0, status: 'Pending', date: '2026-12-19', note: 'Menunggu approval admin' },
 ];
 
-export const INITIAL_TRANSACTIONS = [
-  { id: 'TRX-001', date: '2026-12-01', type: 'IN', source: 'Kas Awal Organisasi', category: 'Modal Awal', amount: 100000000, desc: 'Alokasi dana awal panitia' },
-  { id: 'TRX-002', date: '2026-12-11', type: 'IN', source: 'Sponsorship Bank Syariah', category: 'Sponsorship', amount: 75000000, desc: 'Termin 1 sponsor utama' },
-  { id: 'TRX-003', date: '2026-12-14', type: 'OUT', source: 'Divisi Acara (RAB-001)', category: 'Penggunaan RAB', amount: 15000000, desc: 'DP hotel & tiket narasumber' },
-  { id: 'TRX-004', date: '2026-12-16', type: 'OUT', source: 'Divisi Media & Publikasi (RAB-002)', category: 'Penggunaan RAB', amount: 8500000, desc: 'Pembayaran cetak backdrop & spanduk' },
-];
+export const INITIAL_TRANSACTIONS = [];
 
 export const INITIAL_USER_ACCOUNTS = [
   { id: 'USR-01', name: 'Rina Kusuma', email: 'rina.acara@event360.or.id', role: 'Divisi Acara', divId: 'DIV-01', status: 'Active' },

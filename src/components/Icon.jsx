@@ -36,6 +36,7 @@ import {
   Menu,
   X,
   ShieldAlert,
+  RotateCcw,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -76,6 +77,7 @@ const ICON_MAP = {
   menu: Menu,
   x: X,
   'shield-alert': ShieldAlert,
+  'rotate-ccw': RotateCcw,
 };
 
 export default function Icon({ name, className = 'w-4 h-4' }) {

@@ -36,7 +36,7 @@ export default function App() {
   const [risks, setRisks] = usePersistedState('risks', INITIAL_RISKS);
   const [userAccounts, setUserAccounts] = usePersistedState('userAccounts', INITIAL_USER_ACCOUNTS);
   const [budgets, setBudgets] = usePersistedState('budgets', INITIAL_BUDGETS);
-  const [transactions, setTransactions] = usePersistedState('transactions', INITIAL_TRANSACTIONS);
+  const [transactions, setTransactions] = usePersistedState('transactions_v2', INITIAL_TRANSACTIONS);
   const [evaluation, setEvaluation] = usePersistedState('evaluation', INITIAL_EVALUATION);
   const [committeeCore, setCommitteeCore] = usePersistedState('committeeCore', INITIAL_COMMITTEE_CORE);
 
@@ -67,6 +67,8 @@ export default function App() {
   const [useFundData, setUseFundData] = useState({ rabId: '', amount: 0, desc: '' });
   const [showTrxModal, setShowTrxModal] = useState(false);
   const [newTrx, setNewTrx] = useState({ type: 'IN', source: '', category: 'Sponsorship', amount: 0, desc: '' });
+  const [editingTrx, setEditingTrx] = useState(null);
+  const [rabFilterDiv, setRabFilterDiv] = useState('ALL');
 
   const [eventTab, setEventTab] = useState('list');
   const [editingEvent, setEditingEvent] = useState(null);
@@ -596,6 +598,126 @@ export default function App() {
     showToast('Transaksi keuangan ditambahkan.');
   };
 
+  const handleSaveEditTransaction = (e) => {
+    e.preventDefault();
+    if (!editingTrx) return;
+    const amount = Number(editingTrx.amount) || 0;
+    if (!editingTrx.source.trim() || amount <= 0) return;
+    setTransactions((prev) =>
+      prev.map((t) =>
+        t.id === editingTrx.id
+          ? {
+              ...editingTrx,
+              amount,
+              desc: editingTrx.desc || '-',
+            }
+          : t
+      )
+    );
+    setEditingTrx(null);
+    showToast(`Transaksi ${editingTrx.id} berhasil diperbarui.`);
+  };
+
+  const handleDeleteTransaction = (trxId) => {
+    if (!window.confirm(`Hapus transaksi ${trxId}?`)) return;
+    setTransactions((prev) => prev.filter((t) => t.id !== trxId));
+    showToast(`Transaksi ${trxId} dihapus.`, 'info');
+  };
+
+  const handleResetTransactions = () => {
+    if (!window.confirm('Reset seluruh data transaksi keuangan menjadi kosong (0 transaksi)?')) return;
+    setTransactions([]);
+    showToast('Seluruh transaksi keuangan telah direset.', 'info');
+  };
+
+  const handleExportRabPerDivision = () => {
+    const targetDivisions = rabFilterDiv === 'ALL' ? divisions : divisions.filter((d) => d.id === rabFilterDiv);
+    const headers = [
+      'Kode Divisi',
+      'Nama Divisi',
+      'ID RAB',
+      'Tanggal',
+      'Item Kebutuhan',
+      'Qty',
+      'Harga Satuan (IDR)',
+      'Total RAB (IDR)',
+      'Terpakai (IDR)',
+      'Sisa (IDR)',
+      'Status',
+      'Catatan',
+    ];
+    const rows = [];
+    let grandTotal = 0;
+    let grandUsed = 0;
+
+    targetDivisions.forEach((div) => {
+      const divBudgets = budgets.filter((b) => b.divId === div.id);
+      if (divBudgets.length === 0 && rabFilterDiv === 'ALL') return;
+      let subTotal = 0;
+      let subUsed = 0;
+      divBudgets.forEach((b) => {
+        const rem = Math.max(0, b.total - b.used);
+        subTotal += b.total;
+        subUsed += b.used;
+        rows.push([
+          div.code,
+          div.name,
+          b.id,
+          b.date || '-',
+          b.item,
+          b.qty,
+          b.unitCost,
+          b.total,
+          b.used,
+          rem,
+          b.status,
+          b.note || '-',
+        ]);
+      });
+      grandTotal += subTotal;
+      grandUsed += subUsed;
+      rows.push([
+        div.code,
+        `SUBTOTAL ${div.name.toUpperCase()}`,
+        '-',
+        '-',
+        `${divBudgets.length} Item RAB`,
+        '',
+        '',
+        subTotal,
+        subUsed,
+        Math.max(0, subTotal - subUsed),
+        '-',
+        '',
+      ]);
+    });
+
+    if (rabFilterDiv === 'ALL') {
+      rows.push([
+        'ALL',
+        'GRAND TOTAL SELURUH DIVISI',
+        '-',
+        '-',
+        `${budgets.length} Item RAB`,
+        '',
+        '',
+        grandTotal,
+        grandUsed,
+        Math.max(0, grandTotal - grandUsed),
+        '-',
+        '',
+      ]);
+    }
+
+    const selectedDiv = divisions.find((d) => d.id === rabFilterDiv);
+    const filename =
+      rabFilterDiv === 'ALL'
+        ? `RAB_Per_Divisi_${activeEvent.id}.csv`
+        : `RAB_${selectedDiv?.code || rabFilterDiv}_${(selectedDiv?.name || 'Divisi').replace(/\s+/g, '_')}.csv`;
+
+    exportCSV(filename, headers, rows);
+  };
+
   // --- Secretariat Handlers ---
   const handlePublishLetter = () => {
     const nextNum = String(letters.filter((l) => l.direction === 'OUT').length + 1).padStart(3, '0');
@@ -673,7 +795,7 @@ export default function App() {
   const exportCSV = (filename, headers, rows) => {
     const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const csv = [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1745,10 +1867,29 @@ export default function App() {
             </div>
 
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-100 flex justify-between items-center">
+              <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3">
                 <div>
                   <h3 className="font-bold text-navy-900 text-sm">Rekap & Approval Ajuan RAB Seluruh Divisi</h3>
-                  <p className="text-xs text-slate-500">Setujui atau tolak ajuan anggaran divisi.</p>
+                  <p className="text-xs text-slate-500">Setujui atau tolak ajuan anggaran divisi, serta unduh RAB berbasis per divisi.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={rabFilterDiv}
+                    onChange={(e) => setRabFilterDiv(e.target.value)}
+                    className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700 bg-white"
+                  >
+                    <option value="ALL">Semua Divisi (Per Divisi)</option>
+                    {divisions.map((d) => (
+                      <option key={d.id} value={d.id}>{d.code} — {d.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleExportRabPerDivision}
+                    className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <Icon name="download" className="w-3.5 h-3.5" /> Download RAB per Divisi
+                  </button>
                 </div>
               </div>
               <div className="overflow-x-auto">
@@ -1764,7 +1905,7 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {budgets.map((b) => {
+                    {(rabFilterDiv === 'ALL' ? budgets : budgets.filter((b) => b.divId === rabFilterDiv)).map((b) => {
                       const div = divisions.find((d) => d.id === b.divId);
                       return (
                         <tr key={b.id} className="hover:bg-slate-50">
@@ -1790,14 +1931,21 @@ export default function App() {
             </div>
 
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-100 flex justify-between items-center">
+              <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3">
                 <div>
                   <h3 className="font-bold text-navy-900 text-sm">Laporan Keuangan — Sumber & Penggunaan Dana</h3>
-                  <p className="text-xs text-slate-500">Catatan transaksi dana masuk dan dana keluar real-time.</p>
+                  <p className="text-xs text-slate-500">Catatan transaksi dana masuk dan dana keluar real-time. Admin dapat menambah, mengedit, menghapus, atau mereset transaksi.</p>
                 </div>
-                <button onClick={() => setShowTrxModal(true)} className="bg-navy-800 hover:bg-navy-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-                  <Icon name="plus" className="w-3.5 h-3.5" /> Tambah Transaksi
-                </button>
+                <div className="flex items-center gap-2">
+                  {transactions.length > 0 && (
+                    <button onClick={handleResetTransactions} className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                      <Icon name="rotate-ccw" className="w-3.5 h-3.5" /> Reset Transaksi
+                    </button>
+                  )}
+                  <button onClick={() => setShowTrxModal(true)} className="bg-navy-800 hover:bg-navy-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                    <Icon name="plus" className="w-3.5 h-3.5" /> Tambah Transaksi
+                  </button>
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left">
@@ -1808,24 +1956,37 @@ export default function App() {
                       <th className="px-5 py-3">Sumber / Tujuan</th>
                       <th className="px-5 py-3">Keterangan</th>
                       <th className="px-5 py-3 text-right">Nominal</th>
+                      <th className="px-5 py-3 text-right">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {transactions.map((t) => (
-                      <tr key={t.id} className="hover:bg-slate-50">
-                        <td className="px-5 py-3 text-xs font-mono text-slate-500">{t.id} • {t.date}</td>
-                        <td className="px-5 py-3 text-xs">
-                          <span className={`px-2 py-0.5 rounded-full font-bold ${t.type === 'IN' ? 'bg-teal-100 text-teal-800' : 'bg-red-100 text-red-800'}`}>
-                            {t.type === 'IN' ? 'Dana Masuk' : 'Dana Keluar'}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3 text-xs font-semibold text-navy-900">{t.source}</td>
-                        <td className="px-5 py-3 text-xs text-slate-600">{t.desc}</td>
-                        <td className={`px-5 py-3 text-right font-mono text-xs font-bold ${t.type === 'IN' ? 'text-teal-700' : 'text-red-600'}`}>
-                          {t.type === 'IN' ? '+' : '-'}{formatIDR(t.amount)}
+                    {transactions.length === 0 ? (
+                      <tr>
+                        <td colSpan="6" className="px-5 py-8 text-center text-xs text-slate-400">
+                          Belum ada transaksi keuangan. Klik "Tambah Transaksi" untuk mulai mencatat pemasukan atau pengeluaran.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      transactions.map((t) => (
+                        <tr key={t.id} className="hover:bg-slate-50">
+                          <td className="px-5 py-3 text-xs font-mono text-slate-500">{t.id} • {t.date}</td>
+                          <td className="px-5 py-3 text-xs">
+                            <span className={`px-2 py-0.5 rounded-full font-bold ${t.type === 'IN' ? 'bg-teal-100 text-teal-800' : 'bg-red-100 text-red-800'}`}>
+                              {t.type === 'IN' ? 'Dana Masuk' : 'Dana Keluar'}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3 text-xs font-semibold text-navy-900">{t.source}</td>
+                          <td className="px-5 py-3 text-xs text-slate-600">{t.desc}</td>
+                          <td className={`px-5 py-3 text-right font-mono text-xs font-bold ${t.type === 'IN' ? 'text-teal-700' : 'text-red-600'}`}>
+                            {t.type === 'IN' ? '+' : '-'}{formatIDR(t.amount)}
+                          </td>
+                          <td className="px-5 py-3 text-right space-x-2 whitespace-nowrap">
+                            <button type="button" onClick={() => setEditingTrx({ ...t })} className="text-xs text-navy-700 hover:underline font-semibold">Edit</button>
+                            <button type="button" onClick={() => handleDeleteTransaction(t.id)} className="text-xs text-red-500 hover:underline">Hapus</button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -2212,6 +2373,7 @@ export default function App() {
                       <p className="flex items-center gap-1.5"><Icon name="map-pin" className="w-3.5 h-3.5 text-slate-400" /> {ev.location}</p>
                       <p className="flex items-center gap-1.5"><Icon name="calendar" className="w-3.5 h-3.5 text-slate-400" /> {ev.startDate} s.d. {ev.endDate}</p>
                       <p className="flex items-center gap-1.5"><Icon name="wallet" className="w-3.5 h-3.5 text-slate-400" /> {formatIDR(ev.budget)}</p>
+                      <p className="flex items-center gap-1.5"><Icon name="users" className="w-3.5 h-3.5 text-slate-400" /> Target Peserta: {ev.targetParticipants} Orang</p>
                     </div>
                     <div className="mt-4">
                       <div className="flex justify-between text-xs font-semibold mb-1"><span>Progress</span><span>{ev.progress}%</span></div>
@@ -2397,10 +2559,14 @@ export default function App() {
                 <label className="font-semibold text-slate-600 block mb-1">Lokasi</label>
                 <input value={editingEvent.location} onChange={(e) => setEditingEvent({ ...editingEvent, location: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Progress (%)</label>
                   <input type="number" min="0" max="100" value={editingEvent.progress} onChange={(e) => setEditingEvent({ ...editingEvent, progress: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Target Peserta (Orang)</label>
+                  <input type="number" min="0" value={editingEvent.targetParticipants ?? 0} onChange={(e) => setEditingEvent({ ...editingEvent, targetParticipants: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
                 </div>
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Anggaran (IDR)</label>
@@ -2894,6 +3060,52 @@ export default function App() {
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button type="button" onClick={() => setShowTrxModal(false)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
               <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Simpan Transaksi</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingTrx && (
+        <div className="fixed inset-0 bg-navy-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleSaveEditTransaction} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="font-bold text-navy-900">Edit Transaksi ({editingTrx.id})</h3>
+              <button type="button" onClick={() => setEditingTrx(null)} className="text-slate-400 hover:text-slate-600"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Tanggal</label>
+                  <input required type="date" value={editingTrx.date} onChange={(e) => setEditingTrx({ ...editingTrx, date: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Jenis Transaksi</label>
+                  <select value={editingTrx.type} onChange={(e) => setEditingTrx({ ...editingTrx, type: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    <option value="IN">Dana Masuk (Pemasukan)</option>
+                    <option value="OUT">Dana Keluar (Pengeluaran)</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Kategori</label>
+                <input type="text" value={editingTrx.category} onChange={(e) => setEditingTrx({ ...editingTrx, category: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Sumber / Pihak Terkait *</label>
+                <input required type="text" value={editingTrx.source} onChange={(e) => setEditingTrx({ ...editingTrx, source: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Nominal (IDR) *</label>
+                <input required type="number" min="1" value={editingTrx.amount} onChange={(e) => setEditingTrx({ ...editingTrx, amount: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono" />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Keterangan</label>
+                <input type="text" value={editingTrx.desc} onChange={(e) => setEditingTrx({ ...editingTrx, desc: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingTrx(null)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
+              <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Simpan Perubahan</button>
             </div>
           </form>
         </div>
