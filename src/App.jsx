@@ -51,6 +51,8 @@ export default function App() {
   const [divTab, setDivTab] = useState('accounts');
   const [showUserModal, setShowUserModal] = useState(false);
   const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'Divisi Acara', divId: 'DIV-01' });
+  const [editingUser, setEditingUser] = useState(null);
+  const [editingDivision, setEditingDivision] = useState(null);
 
   const [showRabModal, setShowRabModal] = useState(false);
   const [newRab, setNewRab] = useState({ divId: 'DIV-01', item: '', qty: 1, unitCost: 1000000, note: '' });
@@ -108,8 +110,14 @@ export default function App() {
 
   const activeEvent = useMemo(() => events.find((e) => e.id === selectedEventId) || events[0], [events, selectedEventId]);
   const roleObj = useMemo(() => ROLES.find((r) => r.id === currentRole) || ROLES[0], [currentRole]);
-  const isGlobalRole = ['super_admin', 'org_admin', 'pm', 'secretariat'].includes(currentRole);
+  const isGlobalRole = ['org_admin', 'pm', 'secretariat'].includes(currentRole);
   const scopedDivId = isGlobalRole ? null : roleObj.divId;
+
+  useEffect(() => {
+    if (currentRole === 'super_admin') {
+      setCurrentRole('org_admin');
+    }
+  }, [currentRole, setCurrentRole]);
 
   useEffect(() => {
     if (scopedDivId) {
@@ -399,6 +407,37 @@ export default function App() {
     setUserAccounts((prev) =>
       prev.map((u) => (u.id === uid ? { ...u, status: u.status === 'Active' ? 'Inactive' : 'Active' } : u))
     );
+  };
+
+  const handleSaveEditUser = (e) => {
+    e.preventDefault();
+    if (!editingUser || !editingUser.name.trim() || !editingUser.email.trim()) return;
+    setUserAccounts((prev) =>
+      prev.map((u) => (u.id === editingUser.id ? { ...u, ...editingUser } : u))
+    );
+    showToast(`Akun ${editingUser.name} berhasil diperbarui.`);
+    setEditingUser(null);
+  };
+
+  const handleSaveEditDivision = (e) => {
+    e.preventDefault();
+    if (!editingDivision || !editingDivision.name.trim()) return;
+    setDivisions((prev) =>
+      prev.map((d) =>
+        d.id === editingDivision.id
+          ? {
+              ...d,
+              name: editingDivision.name.trim(),
+              code: editingDivision.code.trim().toUpperCase(),
+              coordinator: editingDivision.coordinator.trim(),
+              members: Number(editingDivision.members) || 0,
+              kpiWeight: Number(editingDivision.kpiWeight) || 0,
+            }
+          : d
+      )
+    );
+    showToast(`Divisi ${editingDivision.name} berhasil diperbarui.`);
+    setEditingDivision(null);
   };
 
   const handleAddRab = (e) => {
@@ -899,7 +938,7 @@ export default function App() {
 
   const renderScoringView = () => {
     const visibleScores = scopedDivId ? divisionScores.filter((d) => d.id === scopedDivId) : divisionScores;
-    const canEditScore = ['super_admin', 'org_admin', 'pm'].includes(currentRole);
+    const canEditScore = ['org_admin', 'pm'].includes(currentRole);
 
     return (
       <div className="space-y-5">
@@ -1296,7 +1335,7 @@ export default function App() {
     const cashBalance = totalIncome - totalExpense;
     const totalRab = budgets.reduce((s, b) => s + b.total, 0);
     const totalRabUsed = budgets.reduce((s, b) => s + b.used, 0);
-    const isAdmin = ['super_admin', 'org_admin'].includes(currentRole);
+    const isAdmin = currentRole === 'org_admin';
     const visibleBudgets = scopedDivId ? budgets.filter((b) => b.divId === scopedDivId) : budgets;
     const visibleAccounts = scopedDivId ? userAccounts.filter((u) => u.divId === scopedDivId) : userAccounts;
     const visibleDivisionScores = scopedDivId ? divisionScores.filter((d) => d.id === scopedDivId) : divisionScores;
@@ -1370,7 +1409,8 @@ export default function App() {
                             </button>
                           </td>
                           {isAdmin && (
-                            <td className="px-5 py-3 text-right">
+                            <td className="px-5 py-3 text-right space-x-3">
+                              <button onClick={() => setEditingUser({ ...u })} className="text-xs text-navy-700 hover:underline font-semibold">Edit</button>
                               <button onClick={() => setUserAccounts((prev) => prev.filter((x) => x.id !== u.id))} className="text-xs text-red-500 hover:underline">Hapus</button>
                             </td>
                           )}
@@ -1385,9 +1425,20 @@ export default function App() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {visibleDivisionScores.map((d) => (
                 <div key={d.id} className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-2">
-                  <div className="flex justify-between items-start">
+                  <div className="flex justify-between items-start gap-2">
                     <span className="text-[11px] font-mono text-slate-400">{d.code}</span>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${d.category.color}`}>{d.finalScore}</span>
+                    <div className="flex items-center gap-1.5">
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingDivision({ ...d })}
+                          className="text-[11px] text-navy-700 hover:text-navy-900 font-semibold px-1.5 py-0.5 rounded hover:bg-slate-100"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${d.category.color}`}>{d.finalScore}</span>
+                    </div>
                   </div>
                   <h4 className="font-bold text-navy-900 text-sm">{d.name}</h4>
                   <p className="text-xs text-slate-500">Koord: {d.coordinator}</p>
@@ -2311,7 +2362,6 @@ export default function App() {
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Role Akses</label>
                   <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                    <option>Super Admin</option>
                     <option>Admin</option>
                     <option>Project Manager</option>
                     <option>Sekretariat</option>
@@ -2323,6 +2373,96 @@ export default function App() {
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button type="button" onClick={() => setShowUserModal(false)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
               <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Buat Akun</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingUser && (
+        <div className="fixed inset-0 bg-navy-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleSaveEditUser} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="font-bold text-navy-900">Edit Akun Divisi / PIC ({editingUser.id})</h3>
+              <button type="button" onClick={() => setEditingUser(null)} className="text-slate-400 hover:text-slate-600"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Nama Lengkap PIC / Koordinator *</label>
+                <input required type="text" value={editingUser.name} onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Email Login *</label>
+                <input required type="email" value={editingUser.email} onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Divisi Kewenangan</label>
+                  <select value={editingUser.divId} onChange={(e) => setEditingUser({ ...editingUser, divId: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    {divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Role Akses</label>
+                  <select value={editingUser.role} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    <option>Admin</option>
+                    <option>Project Manager</option>
+                    <option>Sekretariat</option>
+                    {divisions.map((d) => <option key={d.id} value={`Divisi ${d.name}`}>{`Divisi ${d.name}`}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Status Akun</label>
+                <select value={editingUser.status} onChange={(e) => setEditingUser({ ...editingUser, status: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                </select>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingUser(null)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
+              <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Simpan Perubahan</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingDivision && (
+        <div className="fixed inset-0 bg-navy-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleSaveEditDivision} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="font-bold text-navy-900">Edit Divisi ({editingDivision.id})</h3>
+              <button type="button" onClick={() => setEditingDivision(null)} className="text-slate-400 hover:text-slate-600"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Kode *</label>
+                  <input required type="text" maxLength={5} value={editingDivision.code} onChange={(e) => setEditingDivision({ ...editingDivision, code: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono uppercase" />
+                </div>
+                <div className="col-span-2">
+                  <label className="font-semibold text-slate-600 block mb-1">Nama Divisi *</label>
+                  <input required type="text" value={editingDivision.name} onChange={(e) => setEditingDivision({ ...editingDivision, name: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Koordinator Divisi *</label>
+                <input required type="text" value={editingDivision.coordinator} onChange={(e) => setEditingDivision({ ...editingDivision, coordinator: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Jumlah Anggota</label>
+                  <input required type="number" min={0} value={editingDivision.members} onChange={(e) => setEditingDivision({ ...editingDivision, members: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Bobot KPI (%)</label>
+                  <input required type="number" min={0} max={100} value={editingDivision.kpiWeight} onChange={(e) => setEditingDivision({ ...editingDivision, kpiWeight: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingDivision(null)} className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Batal</button>
+              <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900">Simpan Perubahan</button>
             </div>
           </form>
         </div>
