@@ -144,7 +144,7 @@ export default function App() {
     if (authUser) {
       if (authUser.role === 'Admin') return ROLES[0];
       if (authUser.role === 'Project Manager') return ROLES.find((r) => r.id === 'pm') || ROLES[1];
-      const matched = ROLES.find((r) => r.divId === authUser.divId || r.name === authUser.role);
+      const matched = ROLES.find((r) => r.name === authUser.role) || ROLES.find((r) => r.divId === authUser.divId);
       if (matched) return matched;
       return {
         id: `div_${authUser.divId || 'custom'}`,
@@ -331,7 +331,7 @@ export default function App() {
       return;
     }
     setAuthUser(found);
-    const matchedRole = ROLES.find((r) => r.divId === found.divId || r.name === found.role);
+    const matchedRole = ROLES.find((r) => r.name === found.role) || ROLES.find((r) => r.divId === found.divId);
     setCurrentRole(matchedRole ? matchedRole.id : 'div_acara');
     setActiveMenu('dashboard');
     setLoginForm({ username: '', password: '' });
@@ -3765,6 +3765,7 @@ export default function App() {
                   <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
                     <option>Admin</option>
                     <option>Project Manager</option>
+                    <option value="Divisi Kesekretariatan">Divisi Kesekretariatan</option>
                     {divisions
                       .filter((d) => d.id !== 'DIV-02' && d.name?.trim().toLowerCase() !== 'sekretariat')
                       .map((d) => <option key={d.id} value={`Divisi ${d.name}`}>{`Divisi ${d.name}`}</option>)}
@@ -3867,7 +3868,9 @@ export default function App() {
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Divisi Kewenangan</label>
                   <select value={editingUser.divId} onChange={(e) => setEditingUser({ ...editingUser, divId: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                    {divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    {divisions
+                      .filter((d) => d.id !== 'DIV-02' && d.name?.trim().toLowerCase() !== 'sekretariat')
+                      .map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                   </select>
                 </div>
                 <div>
@@ -3875,7 +3878,10 @@ export default function App() {
                   <select value={editingUser.role} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
                     <option>Admin</option>
                     <option>Project Manager</option>
-                    {divisions.map((d) => <option key={d.id} value={`Divisi ${d.name}`}>{`Divisi ${d.name}`}</option>)}
+                    <option value="Divisi Kesekretariatan">Divisi Kesekretariatan</option>
+                    {divisions
+                      .filter((d) => d.id !== 'DIV-02' && d.name?.trim().toLowerCase() !== 'sekretariat')
+                      .map((d) => <option key={d.id} value={`Divisi ${d.name}`}>{`Divisi ${d.name}`}</option>)}
                   </select>
                 </div>
               </div>
