@@ -23,9 +23,9 @@ import {
 } from './utils/helpers.js';
 
 export default function App() {
-  const isUserPortalRoute =
-    typeof window !== 'undefined' &&
-    (window.location.pathname.startsWith('/user') || window.location.pathname.startsWith('/login'));
+  const isAdminPortalRoute =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
+  const isUserPortalRoute = !isAdminPortalRoute;
   const loginMode = isUserPortalRoute ? 'user' : 'admin';
 
   const [activeMenu, setActiveMenu] = useState('dashboard');
