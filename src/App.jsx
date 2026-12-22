@@ -150,7 +150,7 @@ export default function App() {
         id: `div_${authUser.divId || 'custom'}`,
         name: authUser.role || 'Divisi',
         badge: 'bg-amber-100 text-amber-800',
-        perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'scoring', 'secretariat', 'documents'],
+        perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'scoring', 'documents'],
         divId: authUser.divId || null,
       };
     }
@@ -1280,7 +1280,7 @@ export default function App() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className={`grid grid-cols-1 ${hasPermission('secretariat') ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-5`}>
           <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">
@@ -1335,33 +1335,35 @@ export default function App() {
             </div>
           </div>
 
-          <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="font-bold text-navy-900 text-sm">Secretariat & Correspondence</h3>
-                <button onClick={() => setActiveMenu('secretariat')} className="text-xs text-teal-600 font-semibold hover:underline">Buka Modul →</button>
+          {hasPermission('secretariat') && (
+            <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-bold text-navy-900 text-sm">Secretariat & Correspondence</h3>
+                  <button onClick={() => setActiveMenu('secretariat')} className="text-xs text-teal-600 font-semibold hover:underline">Buka Modul →</button>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                    <p className="text-[11px] text-slate-500">Surat Keluar</p>
+                    <p className="text-lg font-bold text-navy-900">{outgoingCount}</p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-teal-50/70 border border-teal-100">
+                    <p className="text-[11px] text-teal-700">Diterbitkan</p>
+                    <p className="text-lg font-bold text-teal-800">{issuedCount}</p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-100">
+                    <p className="text-[11px] text-amber-700">Menunggu Approval</p>
+                    <p className="text-lg font-bold text-amber-800">{pendingApprovalCount}</p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-100">
+                    <p className="text-[11px] text-blue-700">Surat Masuk</p>
+                    <p className="text-lg font-bold text-blue-800">{incomingCount}</p>
+                  </div>
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                  <p className="text-[11px] text-slate-500">Surat Keluar</p>
-                  <p className="text-lg font-bold text-navy-900">{outgoingCount}</p>
-                </div>
-                <div className="p-3 rounded-lg bg-teal-50/70 border border-teal-100">
-                  <p className="text-[11px] text-teal-700">Diterbitkan</p>
-                  <p className="text-lg font-bold text-teal-800">{issuedCount}</p>
-                </div>
-                <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-100">
-                  <p className="text-[11px] text-amber-700">Menunggu Approval</p>
-                  <p className="text-lg font-bold text-amber-800">{pendingApprovalCount}</p>
-                </div>
-                <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-100">
-                  <p className="text-[11px] text-blue-700">Surat Masuk</p>
-                  <p className="text-lg font-bold text-blue-800">{incomingCount}</p>
-                </div>
-              </div>
+              <p className="text-[11px] text-slate-400 mt-3">Nomor surat unik terkelola otomatis & terarsip.</p>
             </div>
-            <p className="text-[11px] text-slate-400 mt-3">Nomor surat unik terkelola otomatis & terarsip.</p>
-          </div>
+          )}
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -3332,6 +3334,7 @@ export default function App() {
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto custom-scrollbar">
           {menuItems.map((item) => {
             const allowed = hasPermission(item.id);
+            if (item.id === 'secretariat' && !allowed) return null;
             return (
               <button
                 key={item.id}
