@@ -303,7 +303,7 @@ export default function App() {
       if ((uname === 'admin' && pwd === 'admin123') || adminAcc) {
         const logged = adminAcc || {
           id: 'ADM-01',
-          name: 'Administrator EVENT360',
+          name: 'Administrator HidaVent',
           username: 'admin',
           role: 'Admin',
           divId: null,
@@ -3313,10 +3313,15 @@ export default function App() {
         <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden">
           <div className="bg-navy-900 px-6 py-5 text-white flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-teal-500 flex items-center justify-center font-bold text-base shadow">E3</div>
+              <img
+                src="/logo-hidavent.jpg"
+                alt="Logo hidavent"
+                className="w-12 h-12 rounded-xl object-cover bg-white p-0.5 shadow shrink-0"
+              />
               <div>
-                <h1 className="font-bold text-lg tracking-tight leading-none">EVENT<span className="text-teal-400">360</span></h1>
-                <p className="text-[11px] text-slate-300 mt-1">
+                <h1 className="font-bold text-lg tracking-tight leading-none">hidavent</h1>
+                <p className="text-[11px] font-semibold text-teal-400 leading-tight mt-0.5">Hidayatullah Event</p>
+                <p className="text-[10px] text-slate-300 mt-0.5">
                   {isUserPortalRoute ? 'Portal Login Divisi & Project Manager' : 'Portal Login Administrator'}
                 </p>
               </div>
@@ -3394,7 +3399,7 @@ export default function App() {
               ) : (
                 <>
                   <p className="font-semibold text-navy-900">Akses Khusus Administrator</p>
-                  <p>Silakan login menggunakan akun Administrator EVENT360.</p>
+                  <p>Silakan login menggunakan akun Administrator hidavent.</p>
                 </>
               )}
             </div>
@@ -3414,10 +3419,19 @@ export default function App() {
       )}
 
       <aside className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-navy-900 text-white flex flex-col transition-all duration-200 shrink-0 no-print`}>
-        <div className="h-16 px-5 flex items-center justify-between border-b border-navy-800">
+        <div className="h-16 px-4 flex items-center justify-between border-b border-navy-800">
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="w-8 h-8 rounded-lg bg-teal-500 flex items-center justify-center font-bold text-sm shrink-0">E3</div>
-            {sidebarOpen && <span className="font-bold text-lg tracking-tight">EVENT<span className="text-teal-400">360</span></span>}
+            <img
+              src="/logo-hidavent.jpg"
+              alt="Logo hidavent"
+              className="w-9 h-9 rounded-lg object-cover bg-white p-0.5 shrink-0"
+            />
+            {sidebarOpen && (
+              <div className="leading-tight min-w-0">
+                <span className="block font-bold text-base tracking-tight text-white truncate">hidavent</span>
+                <span className="block text-[10px] font-medium text-teal-400 truncate">Hidayatullah Event</span>
+              </div>
+            )}
           </div>
           <button onClick={() => setSidebarOpen(!sidebarOpen)} className="text-slate-400 hover:text-white">
             <Icon name="menu" className="w-5 h-5" />
