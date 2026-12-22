@@ -3018,22 +3018,22 @@ export default function App() {
                                   {c.text}
                                 </span>
                               </label>
-                              <div className="flex items-center gap-0.5 shrink-0 opacity-70 group-hover:opacity-100 transition-opacity">
+                              <div className="flex items-center gap-0.5 shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => setEditingChecklist({ kpiId: k.id, checkId: c.id, text: c.text })}
                                   title="Edit item checklist"
-                                  className="text-slate-400 hover:text-navy-800 p-0.5 rounded"
+                                  className="text-slate-400 hover:text-navy-800 hover:bg-slate-100 p-1 rounded"
                                 >
-                                  <Icon name="pencil" className="w-3 h-3" />
+                                  <Icon name="pencil" className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => deleteKpiChecklistItem(k.id, c.id)}
                                   title="Hapus item checklist"
-                                  className="text-slate-400 hover:text-red-600 p-0.5 rounded"
+                                  className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1 rounded"
                                 >
-                                  <Icon name="trash-2" className="w-3 h-3" />
+                                  <Icon name="trash-2" className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             </div>
@@ -4669,6 +4669,54 @@ export default function App() {
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Deadline</label>
                   <input type="date" value={editingKpi.deadline} onChange={(e) => setEditingKpi({ ...editingKpi, deadline: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1.5">Checklist Job Desk</label>
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                  {(editingKpi.checklists || []).map((c, idx) => (
+                    <div key={c.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={!!c.done}
+                        onChange={() => {
+                          const updated = (editingKpi.checklists || []).map((item, i) =>
+                            i === idx ? { ...item, done: !item.done } : item
+                          );
+                          const doneCount = updated.filter((item) => item.done).length;
+                          const targetNum = Number(editingKpi.target) || 0;
+                          const newActual = updated.length > 0 ? Math.round((doneCount / updated.length) * targetNum) : 0;
+                          setEditingKpi({ ...editingKpi, checklists: updated, actual: newActual });
+                        }}
+                        className="rounded text-teal-600 focus:ring-teal-500 shrink-0"
+                      />
+                      <input
+                        type="text"
+                        value={c.text}
+                        onChange={(e) => {
+                          const updated = (editingKpi.checklists || []).map((item, i) =>
+                            i === idx ? { ...item, text: e.target.value } : item
+                          );
+                          setEditingKpi({ ...editingKpi, checklists: updated });
+                        }}
+                        className="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = (editingKpi.checklists || []).filter((_, i) => i !== idx);
+                          const doneCount = updated.filter((item) => item.done).length;
+                          const targetNum = Number(editingKpi.target) || 0;
+                          const newActual = updated.length > 0 ? Math.round((doneCount / updated.length) * targetNum) : 0;
+                          setEditingKpi({ ...editingKpi, checklists: updated, actual: newActual });
+                        }}
+                        title="Hapus item checklist"
+                        className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-lg shrink-0"
+                      >
+                        <Icon name="trash-2" className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
