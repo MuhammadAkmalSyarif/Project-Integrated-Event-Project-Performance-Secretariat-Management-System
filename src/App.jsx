@@ -645,7 +645,7 @@ export default function App() {
       .trim()
       .replace(/\s+/g, '.');
     if (!slug) return '';
-    const domain = 'event360.or.id';
+    const domain = 'hidaevent.or.id';
     let candidate = `${slug}@${domain}`;
     let counter = 2;
     while (userAccounts.some((u) => u.email.toLowerCase() === candidate)) {
