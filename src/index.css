@@ -35,7 +35,7 @@ body {
 @media print {
   @page {
     size: A4;
-    margin: 15mm 20mm;
+    margin: 0;
   }
   .no-print {
     display: none !important;
@@ -50,6 +50,8 @@ body {
   }
   body {
     background: white !important;
+    padding: 15mm 20mm !important;
+    margin: 0 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
