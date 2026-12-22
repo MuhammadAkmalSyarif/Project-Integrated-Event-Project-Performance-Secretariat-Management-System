@@ -297,6 +297,63 @@ export default function App() {
       .replace(/{nama_penandatangan}/g, draftLetter.penandatanganKiri || draftLetter.penandatangan)
       .replace(/{jabatan_penandatangan}/g, draftLetter.jabatanKiri || draftLetter.jabatan);
 
+  const renderLetterBody = (text) => {
+    const lines = text.split('\n');
+    const blocks = [];
+    let textBuffer = [];
+    let kvBuffer = [];
+
+    const flushText = () => {
+      // Trim leading/trailing blank lines around aligned key-value tables
+      while (textBuffer.length && textBuffer[0].trim() === '' && blocks.length > 0) textBuffer.shift();
+      while (textBuffer.length && textBuffer[textBuffer.length - 1].trim() === '') textBuffer.pop();
+      if (textBuffer.length) {
+        blocks.push({ type: 'text', content: textBuffer.join('\n') });
+      }
+      textBuffer = [];
+    };
+
+    const flushKv = () => {
+      if (kvBuffer.length >= 2) {
+        flushText();
+        blocks.push({ type: 'kv', rows: kvBuffer });
+      } else if (kvBuffer.length === 1) {
+        textBuffer.push(kvBuffer[0].raw);
+      }
+      kvBuffer = [];
+    };
+
+    for (const line of lines) {
+      const match = line.match(/^([^:\n]{1,40}?)\s*:\s+(.+)$/);
+      if (match) {
+        kvBuffer.push({ label: match[1].trim(), value: match[2].trim(), raw: line });
+      } else {
+        flushKv();
+        textBuffer.push(line);
+      }
+    }
+    flushKv();
+    flushText();
+
+    return blocks.map((block, idx) =>
+      block.type === 'kv' ? (
+        <table key={idx} className="text-xs border-collapse">
+          <tbody>
+            {block.rows.map((row, rIdx) => (
+              <tr key={rIdx}>
+                <td className="pr-3 py-0.5 align-top whitespace-nowrap">{row.label}</td>
+                <td className="pr-2 py-0.5 align-top">:</td>
+                <td className="py-0.5 align-top">{row.value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p key={idx} className="whitespace-pre-line">{block.content}</p>
+      )
+    );
+  };
+
   const menuItems = [
     { id: 'dashboard', label: 'Executive Dashboard', icon: 'layout-dashboard' },
     { id: 'events', label: 'Event & Project', icon: 'calendar-range' },
@@ -2441,7 +2498,7 @@ export default function App() {
 
                 <div className="text-xs leading-relaxed whitespace-pre-line space-y-3">
                   <p>{resolveVariables(draftLetter.pembuka)}</p>
-                  <p>{resolveVariables(draftLetter.isi)}</p>
+                  {renderLetterBody(resolveVariables(draftLetter.isi))}
                   <p>{resolveVariables(draftLetter.penutup)}</p>
                 </div>
 
