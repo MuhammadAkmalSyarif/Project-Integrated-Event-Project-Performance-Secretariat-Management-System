@@ -66,6 +66,7 @@ export default function App() {
   const [savedEmails, setSavedEmails] = usePersistedState('savedEmails', []);
   const [hiddenEmails, setHiddenEmails] = usePersistedState('hiddenEmails', []);
   const [showEmailDropdown, setShowEmailDropdown] = useState(false);
+  const [isNewUserEmailManual, setIsNewUserEmailManual] = useState(false);
   const [showNewUserPassword, setShowNewUserPassword] = useState(false);
   const [shareTargetAccount, setShareTargetAccount] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
@@ -762,6 +763,7 @@ export default function App() {
     setShowUserModal(false);
     setNewUser({ name: '', username: '', email: '', password: '', role: 'Divisi Acara', divId: 'DIV-01' });
     setShowEmailDropdown(false);
+    setIsNewUserEmailManual(false);
     setShowNewUserPassword(false);
     showToast(`Akun ${createdUser.name} (${createdUser.email}) berhasil dibuat.`);
   };
@@ -2295,7 +2297,13 @@ export default function App() {
                   <p className="text-xs text-slate-500">Mapping akun berdasarkan kewenangan divisi dan role RBAC.</p>
                 </div>
                 {isAdmin && (
-                  <button onClick={() => setShowUserModal(true)} className="bg-navy-800 hover:bg-navy-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                  <button
+                    onClick={() => {
+                      setIsNewUserEmailManual(false);
+                      setShowUserModal(true);
+                    }}
+                    className="bg-navy-800 hover:bg-navy-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                  >
                     <Icon name="user-plus" className="w-3.5 h-3.5" /> Buat Akun Divisi / PIC
                   </button>
                 )}
@@ -3827,6 +3835,7 @@ export default function App() {
                   setShowUserModal(false);
                   setShowNewUserPassword(false);
                   setShowEmailDropdown(false);
+                  setIsNewUserEmailManual(false);
                 }}
                 className="text-slate-400 hover:text-slate-600"
               >
@@ -3840,7 +3849,14 @@ export default function App() {
                   required
                   type="text"
                   value={newUser.name}
-                  onChange={(e) => setNewUser((prev) => ({ ...prev, name: e.target.value }))}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    setNewUser((prev) => ({
+                      ...prev,
+                      name: nextName,
+                      email: isNewUserEmailManual ? prev.email : generateAutoEmail(nextName),
+                    }));
+                  }}
                   placeholder="Nama lengkap"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2"
                 />
@@ -3848,7 +3864,7 @@ export default function App() {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="font-semibold text-slate-600">Email Login *</label>
-                  <span className="text-[11px] text-slate-400">Pilih dari riwayat email atau ketik baru</span>
+                  <span className="text-[11px] text-slate-400">Otomatis dari nama, riwayat, atau ketik baru</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <div className="relative flex-1 min-w-0">
@@ -3861,6 +3877,7 @@ export default function App() {
                       onFocus={() => setShowEmailDropdown(true)}
                       onBlur={() => setTimeout(() => setShowEmailDropdown(false), 160)}
                       onChange={(e) => {
+                        setIsNewUserEmailManual(true);
                         setNewUser((prev) => ({ ...prev, email: e.target.value }));
                         setShowEmailDropdown(true);
                       }}
@@ -3884,6 +3901,7 @@ export default function App() {
                             type="button"
                             onMouseDown={(e) => {
                               e.preventDefault();
+                              setIsNewUserEmailManual(false);
                               setNewUser((prev) => ({ ...prev, email: autoSuggestedEmail }));
                               setShowEmailDropdown(false);
                             }}
@@ -3902,6 +3920,7 @@ export default function App() {
                               type="button"
                               onMouseDown={(e) => {
                                 e.preventDefault();
+                                setIsNewUserEmailManual(true);
                                 setNewUser((prev) => ({ ...prev, email: em }));
                                 setShowEmailDropdown(false);
                               }}
@@ -3989,6 +4008,7 @@ export default function App() {
                   setShowUserModal(false);
                   setShowNewUserPassword(false);
                   setShowEmailDropdown(false);
+                  setIsNewUserEmailManual(false);
                 }}
                 className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200"
               >
