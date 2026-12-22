@@ -2,7 +2,7 @@ export const ROLES = [
   { id: 'org_admin', name: 'Admin', badge: 'bg-indigo-100 text-indigo-800', perms: ['all'], divId: null },
   { id: 'pm', name: 'Project Manager', badge: 'bg-blue-100 text-blue-800', perms: ['dashboard', 'events', 'divisions', 'kpi', 'timeline', 'tasks', 'scoring', 'documents', 'risks', 'reports'], divId: null },
   { id: 'div_acara', name: 'Divisi Acara', badge: 'bg-amber-100 text-amber-800', perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'scoring', 'documents'], divId: 'DIV-01' },
-  { id: 'div_sekretariat', name: 'Divisi Kesekretariatan', badge: 'bg-amber-100 text-amber-800', perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'documents'], divId: 'DIV-02' },
+  { id: 'div_sekretariat', name: 'Divisi Kesekretariatan', badge: 'bg-amber-100 text-amber-800', perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'secretariat', 'documents'], divId: 'DIV-02' },
   { id: 'div_media', name: 'Divisi Media & Publikasi', badge: 'bg-amber-100 text-amber-800', perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'scoring', 'documents'], divId: 'DIV-03' },
   { id: 'div_sponsor', name: 'Divisi Sponsorship & Kemitraan', badge: 'bg-amber-100 text-amber-800', perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'scoring', 'documents'], divId: 'DIV-04' },
   { id: 'div_kepesertaan', name: 'Divisi Kepesertaan', badge: 'bg-amber-100 text-amber-800', perms: ['dashboard', 'divisions', 'kpi', 'timeline', 'tasks', 'scoring', 'documents'], divId: 'DIV-05' },
