@@ -777,8 +777,12 @@ export default function App() {
   const handleSaveEditUser = (e) => {
     e.preventDefault();
     if (!editingUser || !editingUser.name.trim() || !editingUser.email.trim()) return;
+    const updatedUser = {
+      ...editingUser,
+      divId: editingUser.role === 'Admin' || editingUser.role === 'Project Manager' ? null : editingUser.divId,
+    };
     setUserAccounts((prev) =>
-      prev.map((u) => (u.id === editingUser.id ? { ...u, ...editingUser } : u))
+      prev.map((u) => (u.id === updatedUser.id ? { ...u, ...updatedUser } : u))
     );
     showToast(`Akun ${editingUser.name} berhasil diperbarui.`);
     setEditingUser(null);
@@ -3982,15 +3986,41 @@ export default function App() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Divisi Kewenangan</label>
-                  <select value={newUser.divId} onChange={(e) => setNewUser({ ...newUser, divId: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                    {divisions
-                      .filter((d) => d.id !== 'DIV-02' && d.name?.trim().toLowerCase() !== 'sekretariat')
-                      .map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  <select
+                    value={newUser.divId}
+                    onChange={(e) => {
+                      const divId = e.target.value;
+                      const matchedDiv = divisions.find((d) => d.id === divId);
+                      const isGlobalRole = newUser.role === 'Admin' || newUser.role === 'Project Manager';
+                      const nextRole = isGlobalRole || !matchedDiv
+                        ? newUser.role
+                        : (matchedDiv.id === 'DIV-02' || matchedDiv.name?.trim().toLowerCase() === 'sekretariat'
+                            ? 'Divisi Kesekretariatan'
+                            : `Divisi ${matchedDiv.name}`);
+                      setNewUser({ ...newUser, divId, role: nextRole });
+                    }}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  >
+                    {divisions.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.id === 'DIV-02' && d.name?.trim().toLowerCase() === 'sekretariat' ? 'Kesekretariatan' : d.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Role Akses</label>
-                  <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                  <select
+                    value={newUser.role}
+                    onChange={(e) => {
+                      const role = e.target.value;
+                      const matchedDiv = role === 'Divisi Kesekretariatan'
+                        ? divisions.find((d) => d.id === 'DIV-02' || d.name?.trim().toLowerCase() === 'sekretariat')
+                        : divisions.find((d) => `Divisi ${d.name}` === role);
+                      setNewUser({ ...newUser, role, divId: matchedDiv ? matchedDiv.id : newUser.divId });
+                    }}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  >
                     <option>Admin</option>
                     <option>Project Manager</option>
                     <option value="Divisi Kesekretariatan">Divisi Kesekretariatan</option>
@@ -4089,15 +4119,41 @@ export default function App() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Divisi Kewenangan</label>
-                  <select value={editingUser.divId} onChange={(e) => setEditingUser({ ...editingUser, divId: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                    {divisions
-                      .filter((d) => d.id !== 'DIV-02' && d.name?.trim().toLowerCase() !== 'sekretariat')
-                      .map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  <select
+                    value={editingUser.divId || ''}
+                    onChange={(e) => {
+                      const divId = e.target.value;
+                      const matchedDiv = divisions.find((d) => d.id === divId);
+                      const isGlobalRole = editingUser.role === 'Admin' || editingUser.role === 'Project Manager';
+                      const nextRole = isGlobalRole || !matchedDiv
+                        ? editingUser.role
+                        : (matchedDiv.id === 'DIV-02' || matchedDiv.name?.trim().toLowerCase() === 'sekretariat'
+                            ? 'Divisi Kesekretariatan'
+                            : `Divisi ${matchedDiv.name}`);
+                      setEditingUser({ ...editingUser, divId, role: nextRole });
+                    }}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  >
+                    {divisions.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.id === 'DIV-02' && d.name?.trim().toLowerCase() === 'sekretariat' ? 'Kesekretariatan' : d.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Role Akses</label>
-                  <select value={editingUser.role} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                  <select
+                    value={editingUser.role}
+                    onChange={(e) => {
+                      const role = e.target.value;
+                      const matchedDiv = role === 'Divisi Kesekretariatan'
+                        ? divisions.find((d) => d.id === 'DIV-02' || d.name?.trim().toLowerCase() === 'sekretariat')
+                        : divisions.find((d) => `Divisi ${d.name}` === role);
+                      setEditingUser({ ...editingUser, role, divId: matchedDiv ? matchedDiv.id : editingUser.divId });
+                    }}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  >
                     <option>Admin</option>
                     <option>Project Manager</option>
                     <option value="Divisi Kesekretariatan">Divisi Kesekretariatan</option>
