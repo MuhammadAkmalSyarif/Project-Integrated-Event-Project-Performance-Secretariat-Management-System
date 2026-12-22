@@ -4096,13 +4096,6 @@ export default function App() {
                 Gunakan Email (atau Username) dan Password yang telah dibuat oleh Admin untuk mengakses ruang kerja divisi Anda.
               </p>
             </div>
-
-            <p className="mt-5 text-center text-xs text-slate-500">
-              Administrator?{' '}
-              <a href="/admin" className="text-[#127b71] font-semibold hover:underline inline-flex items-center gap-1">
-                Masuk ke Portal Admin <span aria-hidden="true">→</span>
-              </a>
-            </p>
           </div>
         </div>
       </div>
