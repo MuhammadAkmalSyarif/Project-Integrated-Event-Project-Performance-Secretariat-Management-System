@@ -97,6 +97,7 @@ export default function App() {
 
   const [showKpiModal, setShowKpiModal] = useState(false);
   const [editingKpi, setEditingKpi] = useState(null);
+  const [editingChecklist, setEditingChecklist] = useState(null);
   const [newKpi, setNewKpi] = useState({
     divId: 'DIV-01', name: '', target: 100, actual: 0, unit: '%', weight: 20,
     pic: '', startDate: '2026-12-21', deadline: '2026-12-28', jobDesk: '', syncToTask: true,
@@ -455,6 +456,38 @@ export default function App() {
         return { ...k, checklists: updatedList, actual: newActual };
       })
     );
+  };
+
+  const updateKpiChecklistItem = (kpiId, checkId, newText) => {
+    if (!newText || !newText.trim()) return;
+    setKpis((prev) =>
+      prev.map((k) => {
+        if (k.id !== kpiId) return k;
+        const updatedList = (k.checklists || []).map((c) =>
+          c.id === checkId ? { ...c, text: newText.trim() } : c
+        );
+        return { ...k, checklists: updatedList };
+      })
+    );
+    showToast('Item checklist berhasil diperbarui.');
+  };
+
+  const deleteKpiChecklistItem = (kpiId, checkId) => {
+    setKpis((prev) =>
+      prev.map((k) => {
+        if (k.id !== kpiId) return k;
+        const updatedList = (k.checklists || []).filter((c) => c.id !== checkId);
+        const doneCount = updatedList.filter((c) => c.done).length;
+        const newActual = updatedList.length > 0 ? Math.round((doneCount / updatedList.length) * k.target) : 0;
+        const newStatus =
+          doneCount === updatedList.length && updatedList.length > 0 ? 'Verified' : doneCount > 0 ? 'On Progress' : 'Not Started';
+        return { ...k, checklists: updatedList, actual: newActual, status: newStatus };
+      })
+    );
+    if (editingChecklist && editingChecklist.kpiId === kpiId && editingChecklist.checkId === checkId) {
+      setEditingChecklist(null);
+    }
+    showToast('Item checklist dihapus.', 'info');
   };
 
   const handleAddKpi = (e) => {
@@ -2917,18 +2950,95 @@ export default function App() {
                           placeholder="Job desk utama"
                         />
                       </td>
-                      <td className="px-4 py-3 min-w-[240px] space-y-1.5">
-                        {(k.checklists || []).map((c) => (
-                          <label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={!!c.done}
-                              onChange={() => toggleKpiChecklist(k.id, c.id)}
-                              className="rounded text-teal-600 focus:ring-teal-500"
-                            />
-                            <span className={c.done ? 'line-through text-slate-400' : 'text-slate-700'}>{c.text}</span>
-                          </label>
-                        ))}
+                      <td className="px-4 py-3 min-w-[260px] space-y-1.5">
+                        {(k.checklists || []).map((c) => {
+                          const isEditing =
+                            editingChecklist &&
+                            editingChecklist.kpiId === k.id &&
+                            editingChecklist.checkId === c.id;
+
+                          if (isEditing) {
+                            return (
+                              <div key={c.id} className="flex items-center gap-1 text-xs">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={editingChecklist.text}
+                                  onChange={(e) =>
+                                    setEditingChecklist({ ...editingChecklist, text: e.target.value })
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      if (editingChecklist.text.trim()) {
+                                        updateKpiChecklistItem(k.id, c.id, editingChecklist.text);
+                                        setEditingChecklist(null);
+                                      }
+                                    } else if (e.key === 'Escape') {
+                                      setEditingChecklist(null);
+                                    }
+                                  }}
+                                  className="flex-1 min-w-0 text-xs border border-teal-500 rounded px-2 py-0.5 text-slate-700 focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (editingChecklist.text.trim()) {
+                                      updateKpiChecklistItem(k.id, c.id, editingChecklist.text);
+                                      setEditingChecklist(null);
+                                    }
+                                  }}
+                                  title="Simpan"
+                                  className="text-teal-600 hover:text-teal-700 p-0.5 rounded shrink-0"
+                                >
+                                  <Icon name="check" className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingChecklist(null)}
+                                  title="Batal"
+                                  className="text-slate-400 hover:text-slate-600 p-0.5 rounded shrink-0"
+                                >
+                                  <Icon name="x" className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div key={c.id} className="group flex items-center justify-between gap-1.5 text-xs">
+                              <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={!!c.done}
+                                  onChange={() => toggleKpiChecklist(k.id, c.id)}
+                                  className="rounded text-teal-600 focus:ring-teal-500 shrink-0"
+                                />
+                                <span className={`${c.done ? 'line-through text-slate-400' : 'text-slate-700'} break-words`}>
+                                  {c.text}
+                                </span>
+                              </label>
+                              <div className="flex items-center gap-0.5 shrink-0 opacity-70 group-hover:opacity-100 transition-opacity">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingChecklist({ kpiId: k.id, checkId: c.id, text: c.text })}
+                                  title="Edit item checklist"
+                                  className="text-slate-400 hover:text-navy-800 p-0.5 rounded"
+                                >
+                                  <Icon name="pencil" className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteKpiChecklistItem(k.id, c.id)}
+                                  title="Hapus item checklist"
+                                  className="text-slate-400 hover:text-red-600 p-0.5 rounded"
+                                >
+                                  <Icon name="trash-2" className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                         <input
                           type="text"
                           placeholder="+ Tambah item & Enter"
