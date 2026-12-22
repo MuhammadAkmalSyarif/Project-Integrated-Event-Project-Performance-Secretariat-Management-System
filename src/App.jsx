@@ -3931,7 +3931,7 @@ export default function App() {
 
           <div className="relative z-10 w-full max-w-[920px] bg-white rounded-2xl shadow-2xl border border-white/10 overflow-hidden grid grid-cols-1 md:grid-cols-2">
             {/* Left Dark Navy Panel */}
-            <div className="bg-[#10203d] text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+            <div className="bg-[#10203d] text-white p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden">
               {/* Subtle Islamic geometric pattern */}
               <svg
                 className="pointer-events-none absolute top-0 right-0 w-64 h-64 opacity-15"
@@ -3965,7 +3965,7 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="relative z-10 mt-8 pt-6 border-t border-white/10">
+              <div className="relative z-10 mt-5 pt-4 sm:mt-8 sm:pt-6 border-t border-white/10">
                 <h2 className="text-sm font-bold text-white">Selamat Datang di Portal Admin</h2>
                 <p className="text-xs text-slate-300 leading-relaxed mt-1.5">
                   Kelola seluruh rangkaian kegiatan Hidayatullah Event dengan mudah.
@@ -3974,7 +3974,7 @@ export default function App() {
             </div>
 
             {/* Right White Form Panel */}
-            <div className="bg-white p-8 sm:p-10 flex flex-col justify-center">
+            <div className="bg-white p-6 sm:p-10 flex flex-col justify-center">
               <div className="mb-6">
                 <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Login Administrator</h2>
                 <p className="text-xs text-slate-500 mt-1">Masuk ke dashboard manajemen hidavent</p>
@@ -4012,7 +4012,7 @@ export default function App() {
         {toastNode}
 
         {/* Left Dark Hero Panel */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#08172b] via-[#0b2038] to-[#0a2c38] text-white p-8 sm:p-12 lg:p-16 flex flex-col justify-center">
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#08172b] via-[#0b2038] to-[#0a2c38] text-white p-6 sm:p-12 lg:p-16 flex flex-col justify-center">
           {/* Subtle grid & constellation lines */}
           <div
             className="pointer-events-none absolute inset-0 opacity-15"
@@ -4055,7 +4055,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2.5 mt-8">
+            <div className="flex flex-wrap gap-2 mt-5 sm:mt-8">
               {['Manajemen Event', 'Akses Divisi Terpadu', 'Laporan & Monitoring'].map((item) => (
                 <span
                   key={item}
@@ -4067,7 +4067,7 @@ export default function App() {
               ))}
             </div>
 
-            <div className="mt-10">
+            <div className="mt-5 sm:mt-10">
               <h2 className="text-lg font-bold text-white">Selamat Datang di Portal Divisi</h2>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mt-2">
                 Pusat koordinasi, manajemen proyek, dan kolaborasi event Hidayatullah dalam satu sistem terintegrasi.
@@ -4077,7 +4077,7 @@ export default function App() {
         </div>
 
         {/* Right White Form Panel */}
-        <div className="bg-white p-8 sm:p-12 lg:p-16 flex flex-col justify-center">
+        <div className="bg-white p-6 sm:p-12 lg:p-16 flex flex-col justify-center">
           <div className="w-full max-w-md mx-auto">
             <span className="inline-block px-3 py-1 rounded-full bg-teal-50 border border-teal-200/80 text-[#127b71] text-[11px] font-bold tracking-wider uppercase mb-4">
               USER / DIVISI
