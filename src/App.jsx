@@ -140,6 +140,7 @@ export default function App() {
   const [draftLetter, setDraftLetter] = useState({
     template: 'Surat Undangan',
     nomor: '004/DPW-HDY/ACR/XII/2026',
+    lampiran: '-',
     tanggal: '21 Desember 2026',
     penerima: 'Bapak/Ibu Pimpinan Instansi Mitra',
     instansi: 'Kementerian Pemuda & Olahraga RI',
@@ -147,17 +148,21 @@ export default function App() {
     pembuka: "Assalamu'alaikum warahmatullahi wabarakatuh,",
     isi: 'Sehubungan dengan akan dilaksanakannya kegiatan {nama_kegiatan} dengan tema "{tema_kegiatan}", kami mengharapkan kehadiran Bapak/Ibu untuk dapat berpartisipasi serta memberikan sambutan pada acara tersebut yang insya Allah akan diselenggarakan pada:\n\nHari / Tanggal : Senin - Rabu, 28 - 30 Desember 2026\nWaktu          : 08.00 WIB s.d. Selesai\nTempat         : {lokasi_kegiatan}',
     penutup: "Demikian surat undangan ini kami sampaikan. Atas perhatian dan kehadirannya kami ucapkan terima kasih.\n\nWassalamu'alaikum warahmatullahi wabarakatuh.",
+    tempatTanggalTtd: 'Jakarta, .... Desember 2026',
+    judulPanitiaTtd: 'Panitia Pelaksana Tabligh Akbar',
     penandatangan: 'Suhardi, S.Th.I., M.Pd',
     jabatan: 'Ketua Panitia',
     penandatanganKiri: 'Suhardi, S.Th.I., M.Pd',
     jabatanKiri: 'Ketua Panitia',
     penandatanganKanan: 'Ade Syariful Allam, S.Sos., M.E',
-    jabatanKanan: '',
+    jabatanKanan: 'Sekretaris Panitia',
   });
   const [letterSignatures, setLetterSignatures] = usePersistedState('letterSignatures', {
     kiri: '',
     kanan: '',
   });
+  const [showLetterStamp, setShowLetterStamp] = useState(true);
+  const [letterStamp, setLetterStamp] = usePersistedState('letterStamp', '');
 
   const activeEvent = useMemo(() => events.find((e) => e.id === selectedEventId) || events[0], [events, selectedEventId]);
   const roleObj = useMemo(() => {
@@ -2057,18 +2062,70 @@ export default function App() {
                   <input value={draftLetter.instansi} onChange={(e) => setDraftLetter({ ...draftLetter, instansi: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
                 </div>
               </div>
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600">Perihal</label>
-                <input value={draftLetter.perihal} onChange={(e) => setDraftLetter({ ...draftLetter, perihal: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-600">Lampiran</label>
+                  <input value={draftLetter.lampiran} onChange={(e) => setDraftLetter({ ...draftLetter, lampiran: e.target.value })} placeholder="-" className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-600">Perihal</label>
+                  <input value={draftLetter.perihal} onChange={(e) => setDraftLetter({ ...draftLetter, perihal: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+                </div>
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-slate-600">Isi Surat (Mendukung {'{nama_kegiatan}'}, {'{lokasi_kegiatan}'})</label>
-                <textarea rows="6" value={draftLetter.isi} onChange={(e) => setDraftLetter({ ...draftLetter, isi: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+                <textarea rows="5" value={draftLetter.isi} onChange={(e) => setDraftLetter({ ...draftLetter, isi: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-slate-600">Kalimat Penutup</label>
+                <textarea rows="3" value={draftLetter.penutup} onChange={(e) => setDraftLetter({ ...draftLetter, penutup: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+              </div>
+              <div className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2">
+                <p className="text-[11px] font-bold text-navy-900">Header Tanda Tangan (Posisi Tengah)</p>
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-600">Tempat &amp; Tanggal Surat</label>
+                  <input
+                    value={draftLetter.tempatTanggalTtd}
+                    onChange={(e) => setDraftLetter({ ...draftLetter, tempatTanggalTtd: e.target.value })}
+                    placeholder="Jakarta, .... Desember 2026"
+                    className="w-full mt-0.5 border border-slate-300 rounded-md px-2 py-1 text-xs bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-600">Keterangan / Panitia Pelaksana</label>
+                  <textarea
+                    rows="2"
+                    value={draftLetter.judulPanitiaTtd}
+                    onChange={(e) => setDraftLetter({ ...draftLetter, judulPanitiaTtd: e.target.value })}
+                    placeholder="Panitia Pelaksana Tabligh Akbar"
+                    className="w-full mt-0.5 border border-slate-300 rounded-md px-2 py-1 text-xs bg-white"
+                  />
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={showLetterStamp}
+                      onChange={(e) => setShowLetterStamp(e.target.checked)}
+                      className="rounded text-teal-600 focus:ring-teal-500"
+                    />
+                    Tampilkan Stempel Panitia
+                  </label>
+                  {letterStamp && (
+                    <button
+                      type="button"
+                      onClick={() => setLetterStamp('')}
+                      className="text-[10px] text-slate-500 hover:text-navy-800 hover:underline font-semibold"
+                    >
+                      Reset Default
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 {[
                   { side: 'kiri', title: 'Penandatangan Kiri', nameKey: 'penandatanganKiri', roleKey: 'jabatanKiri', rolePlaceholder: 'Ketua Panitia' },
-                  { side: 'kanan', title: 'Penandatangan Kanan', nameKey: 'penandatanganKanan', roleKey: 'jabatanKanan', rolePlaceholder: 'Jabatan (opsional)' },
+                  { side: 'kanan', title: 'Penandatangan Kanan', nameKey: 'penandatanganKanan', roleKey: 'jabatanKanan', rolePlaceholder: 'Sekretaris Panitia' },
                 ].map((sig) => (
                   <div key={sig.side} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2">
                     <p className="text-[11px] font-bold text-navy-900">{sig.title}</p>
@@ -2135,21 +2192,35 @@ export default function App() {
               </div>
             </div>
 
-            <div className="lg:col-span-7 bg-slate-200/70 rounded-xl p-6 flex justify-center print-only">
-              <div className="bg-white w-full max-w-[650px] p-10 shadow-lg rounded-sm font-serif-doc text-slate-800 space-y-5">
+            <div className="lg:col-span-7 bg-slate-200/70 rounded-xl p-6 flex justify-center print-only print:bg-white print:p-0 print:block">
+              <div className="bg-white w-full max-w-[650px] p-10 shadow-lg rounded-sm font-serif-doc text-slate-800 space-y-5 print:shadow-none print:rounded-none print:max-w-none print:w-full print:p-0">
                 <div className="pb-3 border-b-4" style={{ borderColor: letterhead.accentColor, textAlign: letterhead.align }}>
                   <h4 className="font-bold text-base" style={{ color: letterhead.accentColor }}>{letterhead.orgName}</h4>
                   <p className="font-bold text-xs text-slate-700">{letterhead.subName}</p>
                   <p className="text-[10px] text-slate-500 mt-0.5">{letterhead.address} • {letterhead.contact}</p>
                 </div>
 
-                <div className="flex justify-between text-xs">
-                  <div className="space-y-0.5">
-                    <p>Nomor : <span className="font-semibold">{draftLetter.nomor}</span></p>
-                    <p>Lamp. : -</p>
-                    <p>Hal   : <span className="font-semibold">{draftLetter.perihal}</span></p>
-                  </div>
-                  <div className="text-right">
+                <div className="flex justify-between items-start gap-4 text-xs">
+                  <table className="text-xs border-collapse">
+                    <tbody>
+                      <tr>
+                        <td className="pr-2 py-0.5 align-top whitespace-nowrap w-16">Nomor</td>
+                        <td className="pr-2 py-0.5 align-top">:</td>
+                        <td className="py-0.5 align-top font-semibold">{draftLetter.nomor}</td>
+                      </tr>
+                      <tr>
+                        <td className="pr-2 py-0.5 align-top whitespace-nowrap">Lampiran</td>
+                        <td className="pr-2 py-0.5 align-top">:</td>
+                        <td className="py-0.5 align-top">{draftLetter.lampiran || '-'}</td>
+                      </tr>
+                      <tr>
+                        <td className="pr-2 py-0.5 align-top whitespace-nowrap">Perihal</td>
+                        <td className="pr-2 py-0.5 align-top">:</td>
+                        <td className="py-0.5 align-top font-semibold">{draftLetter.perihal}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div className="text-right shrink-0">
                     <p>Jakarta, {draftLetter.tanggal}</p>
                   </div>
                 </div>
@@ -2167,28 +2238,48 @@ export default function App() {
                   <p>{resolveVariables(draftLetter.penutup)}</p>
                 </div>
 
-                <div className="pt-6 flex justify-between items-end gap-6 text-xs">
-                  <div className="text-center w-56">
-                    <p className="min-h-[1rem]">{draftLetter.jabatanKiri || '\u00A0'}</p>
-                    <div className="h-20 flex items-center justify-center my-1">
-                      {letterSignatures.kiri ? (
-                        <img src={letterSignatures.kiri} alt="Tanda tangan kiri" className="max-h-16 max-w-full object-contain mx-auto" />
-                      ) : (
-                        <span className="text-[10px] text-slate-400 italic">[Area Tanda Tangan]</span>
+                <div className="pt-4 text-xs">
+                  {(draftLetter.tempatTanggalTtd || draftLetter.judulPanitiaTtd) && (
+                    <div className="text-center space-y-0.5 mb-3">
+                      {draftLetter.tempatTanggalTtd && (
+                        <p>{resolveVariables(draftLetter.tempatTanggalTtd)}</p>
+                      )}
+                      {draftLetter.judulPanitiaTtd && (
+                        <p className="font-semibold whitespace-pre-line">{resolveVariables(draftLetter.judulPanitiaTtd)}</p>
                       )}
                     </div>
-                    <p className="font-bold underline">{draftLetter.penandatanganKiri}</p>
-                  </div>
-                  <div className="text-center w-56">
-                    <p className="min-h-[1rem]">{draftLetter.jabatanKanan || '\u00A0'}</p>
-                    <div className="h-20 flex items-center justify-center my-1">
-                      {letterSignatures.kanan ? (
-                        <img src={letterSignatures.kanan} alt="Tanda tangan kanan" className="max-h-16 max-w-full object-contain mx-auto" />
-                      ) : (
-                        <span className="text-[10px] text-slate-400 italic">[Area Tanda Tangan]</span>
-                      )}
+                  )}
+
+                  <div className="relative flex justify-center items-end gap-3 sm:gap-5">
+                    {showLetterStamp && (
+                      <img
+                        src={letterStamp || '/stempel-panitia.jpg'}
+                        alt="Stempel Panitia"
+                        className="pointer-events-none select-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 object-contain z-10 opacity-85 mix-blend-multiply"
+                      />
+                    )}
+                    <div className="text-center w-44 sm:w-48 relative z-[1]">
+                      <p className="min-h-[1rem]">{draftLetter.jabatanKiri || '\u00A0'}</p>
+                      <div className="h-20 flex items-center justify-center my-1">
+                        {letterSignatures.kiri ? (
+                          <img src={letterSignatures.kiri} alt="Tanda tangan kiri" className="max-h-16 max-w-full object-contain mx-auto" />
+                        ) : (
+                          <span className="text-[10px] text-slate-400 italic no-print">[Area Tanda Tangan]</span>
+                        )}
+                      </div>
+                      <p className="font-bold underline">{draftLetter.penandatanganKiri}</p>
                     </div>
-                    <p className="font-bold underline">{draftLetter.penandatanganKanan}</p>
+                    <div className="text-center w-44 sm:w-48 relative z-[1]">
+                      <p className="min-h-[1rem]">{draftLetter.jabatanKanan || '\u00A0'}</p>
+                      <div className="h-20 flex items-center justify-center my-1">
+                        {letterSignatures.kanan ? (
+                          <img src={letterSignatures.kanan} alt="Tanda tangan kanan" className="max-h-16 max-w-full object-contain mx-auto" />
+                        ) : (
+                          <span className="text-[10px] text-slate-400 italic no-print">[Area Tanda Tangan]</span>
+                        )}
+                      </div>
+                      <p className="font-bold underline">{draftLetter.penandatanganKanan}</p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -3694,7 +3785,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[#f4f6f9]">
+    <div className="min-h-screen flex bg-[#f4f6f9] print:bg-white print:block print:min-h-0">
       {toast && (
         <div className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold text-white flex items-center gap-2 no-print ${toast.type === 'info' ? 'bg-navy-800' : 'bg-teal-600'}`}>
           <Icon name="check-circle-2" className="w-4 h-4" />
@@ -3790,7 +3881,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 p-6 overflow-y-auto custom-scrollbar">
+        <main className="flex-1 p-6 overflow-y-auto custom-scrollbar print:p-0 print:overflow-visible">
           {renderContent()}
         </main>
       </div>
