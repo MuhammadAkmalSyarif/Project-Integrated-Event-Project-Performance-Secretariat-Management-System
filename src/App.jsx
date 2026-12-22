@@ -135,8 +135,16 @@ export default function App() {
     pembuka: "Assalamu'alaikum warahmatullahi wabarakatuh,",
     isi: 'Sehubungan dengan akan dilaksanakannya kegiatan {nama_kegiatan} dengan tema "{tema_kegiatan}", kami mengharapkan kehadiran Bapak/Ibu untuk dapat berpartisipasi serta memberikan sambutan pada acara tersebut yang insya Allah akan diselenggarakan pada:\n\nHari / Tanggal : Senin - Rabu, 28 - 30 Desember 2026\nWaktu          : 08.00 WIB s.d. Selesai\nTempat         : {lokasi_kegiatan}',
     penutup: "Demikian surat undangan ini kami sampaikan. Atas perhatian dan kehadirannya kami ucapkan terima kasih.\n\nWassalamu'alaikum warahmatullahi wabarakatuh.",
-    penandatangan: 'Dr. H. Ahmad Fauzi',
-    jabatan: 'Event Director / Ketua Panitia',
+    penandatangan: 'Suhardi, S.Th.I., M.Pd',
+    jabatan: 'Ketua Panitia',
+    penandatanganKiri: 'Suhardi, S.Th.I., M.Pd',
+    jabatanKiri: 'Ketua Panitia',
+    penandatanganKanan: 'Ade Syariful Allam, S.Sos., M.E',
+    jabatanKanan: '',
+  });
+  const [letterSignatures, setLetterSignatures] = usePersistedState('letterSignatures', {
+    kiri: '',
+    kanan: '',
   });
 
   const activeEvent = useMemo(() => events.find((e) => e.id === selectedEventId) || events[0], [events, selectedEventId]);
@@ -257,8 +265,8 @@ export default function App() {
       .replace(/{nama_kegiatan}/g, activeEvent.name)
       .replace(/{tema_kegiatan}/g, activeEvent.theme)
       .replace(/{lokasi_kegiatan}/g, activeEvent.location)
-      .replace(/{nama_penandatangan}/g, draftLetter.penandatangan)
-      .replace(/{jabatan_penandatangan}/g, draftLetter.jabatan);
+      .replace(/{nama_penandatangan}/g, draftLetter.penandatanganKiri || draftLetter.penandatangan)
+      .replace(/{jabatan_penandatangan}/g, draftLetter.jabatanKiri || draftLetter.jabatan);
 
   const menuItems = [
     { id: 'dashboard', label: 'Executive Dashboard', icon: 'layout-dashboard' },
@@ -1147,6 +1155,24 @@ export default function App() {
     exportCSV(`Pengajuan_RAB_Keseluruhan_${activeEvent.id}.csv`, headers, rows);
   };
 
+  const handleSignatureUpload = (side, file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('File tanda tangan harus berupa gambar (PNG/JPG/WebP).', 'info');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('Ukuran gambar maksimal 2 MB.', 'info');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setLetterSignatures((prev) => ({ ...prev, [side]: String(reader.result || '') }));
+      showToast(`Tanda tangan ${side === 'kiri' ? 'kiri' : 'kanan'} berhasil diunggah.`);
+    };
+    reader.readAsDataURL(file);
+  };
+
   // --- Secretariat Handlers ---
   const handlePublishLetter = () => {
     const nextNum = String(letters.filter((l) => l.direction === 'OUT').length + 1).padStart(3, '0');
@@ -1854,15 +1880,65 @@ export default function App() {
                 <label className="text-[11px] font-semibold text-slate-600">Isi Surat (Mendukung {'{nama_kegiatan}'}, {'{lokasi_kegiatan}'})</label>
                 <textarea rows="6" value={draftLetter.isi} onChange={(e) => setDraftLetter({ ...draftLetter, isi: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-600">Penandatangan</label>
-                  <input value={draftLetter.penandatangan} onChange={(e) => setDraftLetter({ ...draftLetter, penandatangan: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-600">Jabatan</label>
-                  <input value={draftLetter.jabatan} onChange={(e) => setDraftLetter({ ...draftLetter, jabatan: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                {[
+                  { side: 'kiri', title: 'Penandatangan Kiri', nameKey: 'penandatanganKiri', roleKey: 'jabatanKiri', rolePlaceholder: 'Ketua Panitia' },
+                  { side: 'kanan', title: 'Penandatangan Kanan', nameKey: 'penandatanganKanan', roleKey: 'jabatanKanan', rolePlaceholder: 'Jabatan (opsional)' },
+                ].map((sig) => (
+                  <div key={sig.side} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2">
+                    <p className="text-[11px] font-bold text-navy-900">{sig.title}</p>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600">Jabatan</label>
+                      <input
+                        value={draftLetter[sig.roleKey]}
+                        onChange={(e) => setDraftLetter({ ...draftLetter, [sig.roleKey]: e.target.value })}
+                        placeholder={sig.rolePlaceholder}
+                        className="w-full mt-0.5 border border-slate-300 rounded-md px-2 py-1 text-xs bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600">Nama Penandatangan</label>
+                      <input
+                        value={draftLetter[sig.nameKey]}
+                        onChange={(e) => setDraftLetter({ ...draftLetter, [sig.nameKey]: e.target.value })}
+                        className="w-full mt-0.5 border border-slate-300 rounded-md px-2 py-1 text-xs bg-white"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[10px] font-semibold text-slate-600">Upload Tanda Tangan</label>
+                        {letterSignatures[sig.side] && (
+                          <button
+                            type="button"
+                            onClick={() => setLetterSignatures((prev) => ({ ...prev, [sig.side]: '' }))}
+                            className="text-[10px] text-red-600 hover:underline font-semibold"
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+                      <label className="flex items-center justify-center gap-1.5 w-full border border-dashed border-slate-300 hover:border-teal-500 rounded-md px-2 py-1.5 text-[11px] text-slate-600 bg-white cursor-pointer transition-colors">
+                        <Icon name="upload" className="w-3.5 h-3.5 text-teal-600" />
+                        <span>{letterSignatures[sig.side] ? 'Ganti Gambar TTD' : 'Pilih Gambar TTD'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleSignatureUpload(sig.side, file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {letterSignatures[sig.side] && (
+                        <div className="mt-1.5 bg-white border border-slate-200 rounded p-1 flex items-center justify-center h-12">
+                          <img src={letterSignatures[sig.side]} alt={`Preview TTD ${sig.side}`} className="max-h-10 object-contain" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
               <div className="flex flex-wrap gap-2 pt-2">
                 <button onClick={() => window.print()} className="flex-1 bg-navy-800 hover:bg-navy-900 text-white py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5">
@@ -1906,11 +1982,28 @@ export default function App() {
                   <p>{resolveVariables(draftLetter.penutup)}</p>
                 </div>
 
-                <div className="pt-6 flex justify-end text-xs">
+                <div className="pt-6 flex justify-between items-end gap-6 text-xs">
                   <div className="text-center w-56">
-                    <p>{draftLetter.jabatan}</p>
-                    <div className="h-16 flex items-center justify-center text-[10px] text-slate-400 italic">[Area Tanda Tangan / QR Verifikasi]</div>
-                    <p className="font-bold underline">{draftLetter.penandatangan}</p>
+                    <p className="min-h-[1rem]">{draftLetter.jabatanKiri || '\u00A0'}</p>
+                    <div className="h-20 flex items-center justify-center my-1">
+                      {letterSignatures.kiri ? (
+                        <img src={letterSignatures.kiri} alt="Tanda tangan kiri" className="max-h-16 max-w-full object-contain mx-auto" />
+                      ) : (
+                        <span className="text-[10px] text-slate-400 italic">[Area Tanda Tangan]</span>
+                      )}
+                    </div>
+                    <p className="font-bold underline">{draftLetter.penandatanganKiri}</p>
+                  </div>
+                  <div className="text-center w-56">
+                    <p className="min-h-[1rem]">{draftLetter.jabatanKanan || '\u00A0'}</p>
+                    <div className="h-20 flex items-center justify-center my-1">
+                      {letterSignatures.kanan ? (
+                        <img src={letterSignatures.kanan} alt="Tanda tangan kanan" className="max-h-16 max-w-full object-contain mx-auto" />
+                      ) : (
+                        <span className="text-[10px] text-slate-400 italic">[Area Tanda Tangan]</span>
+                      )}
+                    </div>
+                    <p className="font-bold underline">{draftLetter.penandatanganKanan}</p>
                   </div>
                 </div>
               </div>
