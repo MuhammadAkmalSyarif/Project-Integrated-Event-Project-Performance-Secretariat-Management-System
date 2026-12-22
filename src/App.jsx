@@ -136,6 +136,13 @@ export default function App() {
     contact: 'Telp: (021) 8790-1234 | Email: sekretariat@event360.or.id | Web: www.event360.or.id',
     accentColor: '#0f213a',
     align: 'center',
+    logo: '',
+    logoPosition: 'left',
+    logoSize: 64,
+    orgAlign: 'center',
+    subAlign: 'center',
+    addressAlign: 'center',
+    contactAlign: 'center',
   });
   const [draftLetter, setDraftLetter] = useState({
     template: 'Surat Undangan',
@@ -1471,6 +1478,14 @@ export default function App() {
     );
   };
 
+  const handleLetterheadLogoUpload = (file) => {
+    handleImageUpload(
+      file,
+      (dataUrl) => setLetterhead((prev) => ({ ...prev, logo: dataUrl })),
+      'Logo kop surat berhasil diunggah.'
+    );
+  };
+
   const handleStampUpload = (file) => {
     handleImageUpload(
       file,
@@ -2101,6 +2116,107 @@ export default function App() {
 
   const renderSecretariat = () => {
     const filteredLetters = letters.filter((l) => letterFilterDir === 'ALL' || l.direction === letterFilterDir);
+    const defaultAlign = letterhead.align || 'center';
+    const orgAlign = letterhead.orgAlign || defaultAlign;
+    const subAlign = letterhead.subAlign || defaultAlign;
+    const addressAlign = letterhead.addressAlign || defaultAlign;
+    const contactAlign = letterhead.contactAlign || defaultAlign;
+    const logoPosition = letterhead.logoPosition || 'left';
+    const logoSize = letterhead.logoSize ?? 64;
+    const hasLogo = Boolean(letterhead.logo);
+
+    const alignmentOptions = [
+      { value: 'left', label: 'Rata Kiri', icon: 'align-left' },
+      { value: 'center', label: 'Rata Tengah', icon: 'align-center' },
+      { value: 'right', label: 'Rata Kanan', icon: 'align-right' },
+    ];
+
+    const isUniformAlign =
+      orgAlign === subAlign && subAlign === addressAlign && addressAlign === contactAlign;
+    const globalAlignValue = isUniformAlign ? orgAlign : 'custom';
+
+    const renderAlignControl = (fieldKey, currentValue) => (
+      <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 gap-0.5">
+        {alignmentOptions.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            title={opt.label}
+            onClick={() => setLetterhead((prev) => ({ ...prev, [fieldKey]: opt.value }))}
+            className={`p-1 rounded transition-colors ${
+              currentValue === opt.value
+                ? 'bg-navy-800 text-white shadow-xs'
+                : 'text-slate-500 hover:bg-white hover:text-navy-900'
+            }`}
+          >
+            <Icon name={opt.icon} className="w-3 h-3" />
+          </button>
+        ))}
+      </div>
+    );
+
+    const renderLetterheadBlock = (compact = false) => {
+      const topLogoJustify =
+        orgAlign === 'left' ? 'justify-start' : orgAlign === 'right' ? 'justify-end' : 'justify-center';
+      const layoutClass = !hasLogo
+        ? ''
+        : logoPosition === 'top'
+          ? 'flex flex-col gap-2.5'
+          : logoPosition === 'right'
+            ? 'flex flex-row-reverse items-center gap-4'
+            : 'flex items-center gap-4';
+
+      return (
+        <div
+          className={`${compact ? 'pb-3' : 'pb-4'} border-b-4 ${layoutClass}`}
+          style={{ borderColor: letterhead.accentColor }}
+        >
+          {hasLogo && (
+            <div className={`shrink-0 flex ${logoPosition === 'top' ? `w-full ${topLogoJustify}` : 'items-center'}`}>
+              <img
+                src={letterhead.logo}
+                alt="Logo Kop Surat"
+                style={{ width: `${logoSize}px`, height: `${logoSize}px` }}
+                className="object-contain"
+              />
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <h4
+              className={`font-bold text-base ${compact ? '' : 'tracking-wide'}`}
+              style={{ color: letterhead.accentColor, textAlign: orgAlign }}
+            >
+              {letterhead.orgName}
+            </h4>
+            {letterhead.subName && (
+              <p
+                className={`font-bold text-xs text-slate-700 ${compact ? '' : 'mt-0.5'}`}
+                style={{ textAlign: subAlign }}
+              >
+                {letterhead.subName}
+              </p>
+            )}
+            {letterhead.address && (
+              <p
+                className={`${compact ? 'text-[10px] mt-0.5' : 'text-[11px] mt-1'} text-slate-500`}
+                style={{ textAlign: addressAlign }}
+              >
+                {letterhead.address}
+              </p>
+            )}
+            {letterhead.contact && (
+              <p
+                className="text-[10px] text-slate-500"
+                style={{ textAlign: contactAlign }}
+              >
+                {letterhead.contact}
+              </p>
+            )}
+          </div>
+        </div>
+      );
+    };
+
     return (
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 no-print">
@@ -2129,20 +2245,109 @@ export default function App() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 no-print">
             <div className="lg:col-span-5 bg-white rounded-xl p-5 border border-slate-200 shadow-sm space-y-3">
               <h3 className="font-bold text-navy-900 text-sm">Konfigurasi Kop Surat (A4 / F4)</h3>
+
+              <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">Logo Kop Surat</label>
+                  {hasLogo && (
+                    <button
+                      type="button"
+                      onClick={() => setLetterhead((prev) => ({ ...prev, logo: '' }))}
+                      className="text-[11px] text-red-600 hover:underline font-semibold"
+                    >
+                      Hapus Logo
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  {hasLogo && (
+                    <div className="w-12 h-12 rounded-lg border border-slate-200 bg-white p-1 flex items-center justify-center shrink-0">
+                      <img src={letterhead.logo} alt="Preview Logo" className="max-w-full max-h-full object-contain" />
+                    </div>
+                  )}
+                  <label className="flex-1 flex items-center justify-center gap-1.5 border border-dashed border-slate-300 hover:border-teal-500 rounded-lg px-3 py-2 text-xs text-slate-600 bg-white cursor-pointer transition-colors">
+                    <Icon name="upload" className="w-3.5 h-3.5 text-teal-600" />
+                    <span>{hasLogo ? 'Ganti Logo (PNG/JPG/WebP)' : 'Upload Logo (PNG/JPG/WebP)'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleLetterheadLogoUpload(file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+                {hasLogo && (
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-1">Posisi Logo</label>
+                      <div className="grid grid-cols-3 gap-1">
+                        {[
+                          { value: 'left', label: 'Kiri' },
+                          { value: 'top', label: 'Atas' },
+                          { value: 'right', label: 'Kanan' },
+                        ].map((pos) => (
+                          <button
+                            key={pos.value}
+                            type="button"
+                            onClick={() => setLetterhead((prev) => ({ ...prev, logoPosition: pos.value }))}
+                            className={`py-1 px-1.5 rounded text-[11px] font-semibold border transition-colors ${
+                              logoPosition === pos.value
+                                ? 'bg-navy-800 text-white border-navy-800'
+                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {pos.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-1">
+                        Ukuran Logo: <span className="font-mono text-navy-900">{logoSize}px</span>
+                      </label>
+                      <input
+                        type="range"
+                        min="40"
+                        max="120"
+                        value={logoSize}
+                        onChange={(e) => setLetterhead((prev) => ({ ...prev, logoSize: Number(e.target.value) }))}
+                        className="w-full accent-teal-600 mt-1"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div>
-                <label className="text-xs font-semibold text-slate-600">Nama Organisasi</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-600">Nama Organisasi</label>
+                  {renderAlignControl('orgAlign', orgAlign)}
+                </div>
                 <input value={letterhead.orgName} onChange={(e) => setLetterhead({ ...letterhead, orgName: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2 text-xs" />
               </div>
               <div>
-                <label className="text-xs font-semibold text-slate-600">Sub-Judul / Kepanitiaan</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-600">Sub-Judul / Kepanitiaan</label>
+                  {renderAlignControl('subAlign', subAlign)}
+                </div>
                 <input value={letterhead.subName} onChange={(e) => setLetterhead({ ...letterhead, subName: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2 text-xs" />
               </div>
               <div>
-                <label className="text-xs font-semibold text-slate-600">Alamat Sekretariat</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-600">Alamat Sekretariat</label>
+                  {renderAlignControl('addressAlign', addressAlign)}
+                </div>
                 <textarea rows="2" value={letterhead.address} onChange={(e) => setLetterhead({ ...letterhead, address: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2 text-xs" />
               </div>
               <div>
-                <label className="text-xs font-semibold text-slate-600">Kontak & Website</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-600">Kontak & Website</label>
+                  {renderAlignControl('contactAlign', contactAlign)}
+                </div>
                 <input value={letterhead.contact} onChange={(e) => setLetterhead({ ...letterhead, contact: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2 text-xs" />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -2151,10 +2356,27 @@ export default function App() {
                   <input type="color" value={letterhead.accentColor} onChange={(e) => setLetterhead({ ...letterhead, accentColor: e.target.value })} className="w-full mt-1 h-9 rounded cursor-pointer" />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-600">Alignment</label>
-                  <select value={letterhead.align} onChange={(e) => setLetterhead({ ...letterhead, align: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-2 text-xs">
-                    <option value="center">Center</option>
-                    <option value="left">Left</option>
+                  <label className="text-xs font-semibold text-slate-600">Perataan Semua Teks</label>
+                  <select
+                    value={globalAlignValue}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === 'custom') return;
+                      setLetterhead((prev) => ({
+                        ...prev,
+                        align: val,
+                        orgAlign: val,
+                        subAlign: val,
+                        addressAlign: val,
+                        contactAlign: val,
+                      }));
+                    }}
+                    className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-2 text-xs"
+                  >
+                    <option value="left">Rata Kiri (Left)</option>
+                    <option value="center">Rata Tengah (Center)</option>
+                    <option value="right">Rata Kanan (Right)</option>
+                    {globalAlignValue === 'custom' && <option value="custom">Campuran (Custom)</option>}
                   </select>
                 </div>
               </div>
@@ -2162,12 +2384,7 @@ export default function App() {
 
             <div className="lg:col-span-7 bg-slate-200/70 rounded-xl p-6 flex justify-center">
               <div className="bg-white w-full max-w-[620px] p-8 shadow-md rounded-sm font-serif-doc">
-                <div className="pb-4 border-b-4" style={{ borderColor: letterhead.accentColor, textAlign: letterhead.align }}>
-                  <h4 className="font-bold text-base tracking-wide" style={{ color: letterhead.accentColor }}>{letterhead.orgName}</h4>
-                  <p className="font-bold text-xs text-slate-700 mt-0.5">{letterhead.subName}</p>
-                  <p className="text-[11px] text-slate-500 mt-1">{letterhead.address}</p>
-                  <p className="text-[10px] text-slate-500">{letterhead.contact}</p>
-                </div>
+                {renderLetterheadBlock(false)}
                 <p className="text-xs text-slate-400 mt-6 italic text-center">Live Preview Kop Surat Resmi (Konsisten untuk Cetak & PDF)</p>
               </div>
             </div>
@@ -2458,11 +2675,7 @@ export default function App() {
 
             <div className="lg:col-span-7 bg-slate-200/70 rounded-xl p-6 flex justify-center print-only print:bg-white print:p-0 print:block">
               <div className="bg-white w-full max-w-[650px] p-10 shadow-lg rounded-sm font-serif-doc text-slate-800 space-y-5 print:shadow-none print:rounded-none print:max-w-none print:w-full print:p-0">
-                <div className="pb-3 border-b-4" style={{ borderColor: letterhead.accentColor, textAlign: letterhead.align }}>
-                  <h4 className="font-bold text-base" style={{ color: letterhead.accentColor }}>{letterhead.orgName}</h4>
-                  <p className="font-bold text-xs text-slate-700">{letterhead.subName}</p>
-                  <p className="text-[10px] text-slate-500 mt-0.5">{letterhead.address} • {letterhead.contact}</p>
-                </div>
+                {renderLetterheadBlock(true)}
 
                 <div className="flex justify-between items-start gap-4 text-xs">
                   <table className="text-xs border-collapse">

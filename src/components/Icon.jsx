@@ -53,6 +53,10 @@ import {
   User,
   KeyRound,
   FileSpreadsheet,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Upload,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -110,6 +114,10 @@ const ICON_MAP = {
   user: User,
   'key-round': KeyRound,
   'file-spreadsheet': FileSpreadsheet,
+  'align-left': AlignLeft,
+  'align-center': AlignCenter,
+  'align-right': AlignRight,
+  upload: Upload,
 };
 
 export default function Icon({ name, className = 'w-4 h-4' }) {
