@@ -163,6 +163,13 @@ export default function App() {
   });
   const [showLetterStamp, setShowLetterStamp] = useState(true);
   const [letterStamp, setLetterStamp] = usePersistedState('letterStamp', '');
+  const [letterStampConfig, setLetterStampConfig] = usePersistedState('letterStampConfig', {
+    x: 0,
+    y: 0,
+    size: 128,
+    opacity: 85,
+    rotation: 0,
+  });
 
   const activeEvent = useMemo(() => events.find((e) => e.id === selectedEventId) || events[0], [events, selectedEventId]);
   const roleObj = useMemo(() => {
@@ -1381,10 +1388,10 @@ export default function App() {
     exportCSV(`Pengajuan_RAB_Keseluruhan_${activeEvent.id}.csv`, headers, rows);
   };
 
-  const handleSignatureUpload = (side, file) => {
+  const handleImageUpload = (file, onLoaded, successMessage) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      showToast('File tanda tangan harus berupa gambar (PNG/JPG/WebP).', 'info');
+      showToast('File harus berupa gambar (PNG/JPG/WebP).', 'info');
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
@@ -1393,10 +1400,48 @@ export default function App() {
     }
     const reader = new FileReader();
     reader.onload = () => {
-      setLetterSignatures((prev) => ({ ...prev, [side]: String(reader.result || '') }));
-      showToast(`Tanda tangan ${side === 'kiri' ? 'kiri' : 'kanan'} berhasil diunggah.`);
+      onLoaded(String(reader.result || ''));
+      if (successMessage) showToast(successMessage);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleSignatureUpload = (side, file) => {
+    handleImageUpload(
+      file,
+      (dataUrl) => setLetterSignatures((prev) => ({ ...prev, [side]: dataUrl })),
+      `Tanda tangan ${side === 'kiri' ? 'kiri' : 'kanan'} berhasil diunggah.`
+    );
+  };
+
+  const handleStampUpload = (file) => {
+    handleImageUpload(
+      file,
+      (dataUrl) => setLetterStamp(dataUrl),
+      'Stempel panitia berhasil diunggah.'
+    );
+  };
+
+  const handleStampPointerDown = (e) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const originX = letterStampConfig?.x ?? 0;
+    const originY = letterStampConfig?.y ?? 0;
+
+    const onPointerMove = (moveEvent) => {
+      const nextX = Math.max(-220, Math.min(220, Math.round(originX + (moveEvent.clientX - startX))));
+      const nextY = Math.max(-100, Math.min(100, Math.round(originY + (moveEvent.clientY - startY))));
+      setLetterStampConfig((prev) => ({ ...prev, x: nextX, y: nextY }));
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
   };
 
   // --- Secretariat Handlers ---
@@ -2112,6 +2157,16 @@ export default function App() {
                 </div>
               </div>
               <div>
+                <label className="text-[11px] font-semibold text-slate-600">Kalimat Pembuka</label>
+                <textarea
+                  rows="2"
+                  value={draftLetter.pembuka}
+                  onChange={(e) => setDraftLetter({ ...draftLetter, pembuka: e.target.value })}
+                  placeholder="Assalamu'alaikum warahmatullahi wabarakatuh,"
+                  className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono"
+                />
+              </div>
+              <div>
                 <label className="text-[11px] font-semibold text-slate-600">Isi Surat (Mendukung {'{nama_kegiatan}'}, {'{lokasi_kegiatan}'})</label>
                 <textarea rows="5" value={draftLetter.isi} onChange={(e) => setDraftLetter({ ...draftLetter, isi: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
               </div>
@@ -2154,12 +2209,125 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setLetterStamp('')}
-                      className="text-[10px] text-slate-500 hover:text-navy-800 hover:underline font-semibold"
+                      className="text-[10px] text-red-600 hover:underline font-semibold"
                     >
                       Reset Default
                     </button>
                   )}
                 </div>
+                {showLetterStamp && (
+                  <div className="pt-2 border-t border-slate-200 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <div className="w-11 h-11 rounded border border-slate-200 bg-white flex items-center justify-center shrink-0 p-1">
+                        <img
+                          src={letterStamp || '/stempel-panitia.jpg'}
+                          alt="Preview Stempel"
+                          className="max-h-9 max-w-full object-contain"
+                        />
+                      </div>
+                      <label className="flex-1 flex items-center justify-center gap-1.5 border border-dashed border-slate-300 hover:border-teal-500 rounded-md px-2 py-2 text-[11px] text-slate-600 bg-white cursor-pointer transition-colors">
+                        <Icon name="upload" className="w-3.5 h-3.5 text-teal-600" />
+                        <span>{letterStamp ? 'Ganti Gambar Stempel' : 'Upload Gambar Stempel'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleStampUpload(file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-semibold text-slate-500 mr-0.5">Posisi Cepat:</span>
+                      {[
+                        { label: 'TTD Kiri', x: -100, y: 0 },
+                        { label: 'Tengah', x: 0, y: 0 },
+                        { label: 'TTD Kanan', x: 100, y: 0 },
+                      ].map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => setLetterStampConfig((prev) => ({ ...prev, x: preset.x, y: preset.y }))}
+                          className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
+                            (letterStampConfig?.x ?? 0) === preset.x && (letterStampConfig?.y ?? 0) === preset.y
+                              ? 'bg-teal-600 text-white border-teal-600'
+                              : 'bg-white text-slate-600 border-slate-300 hover:border-teal-500'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setLetterStampConfig({ x: 0, y: 0, size: 128, opacity: 85, rotation: 0 })}
+                        className="ml-auto text-[10px] text-slate-500 hover:text-navy-800 hover:underline font-semibold"
+                      >
+                        Reset Posisi
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                      <label className="text-[10px] font-semibold text-slate-600">
+                        Horizontal (X): <span className="font-mono text-navy-900">{letterStampConfig?.x ?? 0}px</span>
+                        <input
+                          type="range"
+                          min="-220"
+                          max="220"
+                          value={letterStampConfig?.x ?? 0}
+                          onChange={(e) => setLetterStampConfig((prev) => ({ ...prev, x: Number(e.target.value) }))}
+                          className="w-full accent-teal-600"
+                        />
+                      </label>
+                      <label className="text-[10px] font-semibold text-slate-600">
+                        Vertikal (Y): <span className="font-mono text-navy-900">{letterStampConfig?.y ?? 0}px</span>
+                        <input
+                          type="range"
+                          min="-100"
+                          max="100"
+                          value={letterStampConfig?.y ?? 0}
+                          onChange={(e) => setLetterStampConfig((prev) => ({ ...prev, y: Number(e.target.value) }))}
+                          className="w-full accent-teal-600"
+                        />
+                      </label>
+                      <label className="text-[10px] font-semibold text-slate-600">
+                        Ukuran: <span className="font-mono text-navy-900">{letterStampConfig?.size ?? 128}px</span>
+                        <input
+                          type="range"
+                          min="64"
+                          max="200"
+                          value={letterStampConfig?.size ?? 128}
+                          onChange={(e) => setLetterStampConfig((prev) => ({ ...prev, size: Number(e.target.value) }))}
+                          className="w-full accent-teal-600"
+                        />
+                      </label>
+                      <label className="text-[10px] font-semibold text-slate-600">
+                        Rotasi: <span className="font-mono text-navy-900">{letterStampConfig?.rotation ?? 0}°</span>
+                        <input
+                          type="range"
+                          min="-45"
+                          max="45"
+                          value={letterStampConfig?.rotation ?? 0}
+                          onChange={(e) => setLetterStampConfig((prev) => ({ ...prev, rotation: Number(e.target.value) }))}
+                          className="w-full accent-teal-600"
+                        />
+                      </label>
+                      <label className="col-span-2 text-[10px] font-semibold text-slate-600">
+                        Transparansi / Opasitas: <span className="font-mono text-navy-900">{letterStampConfig?.opacity ?? 85}%</span>
+                        <input
+                          type="range"
+                          min="20"
+                          max="100"
+                          value={letterStampConfig?.opacity ?? 85}
+                          onChange={(e) => setLetterStampConfig((prev) => ({ ...prev, opacity: Number(e.target.value) }))}
+                          className="w-full accent-teal-600"
+                        />
+                      </label>
+                    </div>
+                    <p className="text-[10px] text-slate-500 italic">Tips: Stempel juga bisa digeser (drag) langsung pada pratinjau surat di sebelah kanan.</p>
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 {[
@@ -2272,7 +2440,7 @@ export default function App() {
                 </div>
 
                 <div className="text-xs leading-relaxed whitespace-pre-line space-y-3">
-                  <p>{draftLetter.pembuka}</p>
+                  <p>{resolveVariables(draftLetter.pembuka)}</p>
                   <p>{resolveVariables(draftLetter.isi)}</p>
                   <p>{resolveVariables(draftLetter.penutup)}</p>
                 </div>
@@ -2294,7 +2462,15 @@ export default function App() {
                       <img
                         src={letterStamp || '/stempel-panitia.jpg'}
                         alt="Stempel Panitia"
-                        className="pointer-events-none select-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 object-contain z-10 opacity-85 mix-blend-multiply"
+                        onPointerDown={handleStampPointerDown}
+                        title="Geser untuk menyesuaikan posisi stempel"
+                        style={{
+                          width: `${letterStampConfig?.size ?? 128}px`,
+                          height: `${letterStampConfig?.size ?? 128}px`,
+                          opacity: (letterStampConfig?.opacity ?? 85) / 100,
+                          transform: `translate(calc(-50% + ${letterStampConfig?.x ?? 0}px), calc(-50% + ${letterStampConfig?.y ?? 0}px)) rotate(${letterStampConfig?.rotation ?? 0}deg)`,
+                        }}
+                        className="select-none cursor-move touch-none absolute left-1/2 top-1/2 object-contain z-10 mix-blend-multiply print:cursor-default"
                       />
                     )}
                     <div className="text-center w-44 sm:w-48 relative z-[1]">
