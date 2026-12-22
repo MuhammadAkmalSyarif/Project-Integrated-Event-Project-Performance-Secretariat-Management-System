@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 
 export const STORAGE_KEY = 'event360_state_v1';
 
@@ -15,9 +15,14 @@ export function usePersistedState(key, defaultValue) {
     }
   });
 
+  const saveTimerRef = useRef(null);
+  const pendingPushRef = useRef(false);
+  const lastSerializedRef = useRef('');
+
   useEffect(() => {
     try {
       const serialized = JSON.stringify(state);
+      lastSerializedRef.current = serialized;
       const prev = localStorage.getItem(fullKey);
       if (prev !== serialized) {
         localStorage.setItem(fullKey, serialized);
@@ -29,6 +34,67 @@ export function usePersistedState(key, defaultValue) {
       // Ignore storage quota errors
     }
   }, [fullKey, state]);
+
+  const pullFromServer = useCallback(async () => {
+    if (pendingPushRef.current) return;
+    try {
+      const res = await fetch(`/api/state?key=${encodeURIComponent(fullKey)}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.found && data.value !== undefined) {
+        const remoteSerialized = JSON.stringify(data.value);
+        if (remoteSerialized !== lastSerializedRef.current) {
+          lastSerializedRef.current = remoteSerialized;
+          setState(data.value);
+        }
+      }
+    } catch {
+      // Ignore network/offline errors; localStorage remains active
+    }
+  }, [fullKey]);
+
+  useEffect(() => {
+    pullFromServer();
+    const intervalId = setInterval(pullFromServer, 20000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        pullFromServer();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, [pullFromServer]);
+
+  const setPersistedState = useCallback(
+    (updater) => {
+      setState((prev) => {
+        const nextValue = typeof updater === 'function' ? updater(prev) : updater;
+        pendingPushRef.current = true;
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = setTimeout(async () => {
+          try {
+            await fetch('/api/state', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ key: fullKey, value: nextValue }),
+            });
+          } catch {
+            // Ignore network errors; localStorage still holds the latest data
+          } finally {
+            pendingPushRef.current = false;
+          }
+        }, 400);
+        return nextValue;
+      });
+    },
+    [fullKey]
+  );
 
   useEffect(() => {
     const onStorage = (e) => {
@@ -53,7 +119,7 @@ export function usePersistedState(key, defaultValue) {
     };
   }, [fullKey]);
 
-  return [state, setState];
+  return [state, setPersistedState];
 }
 
 export const getAchievementRate = (actual, target, reverse = false) => {
