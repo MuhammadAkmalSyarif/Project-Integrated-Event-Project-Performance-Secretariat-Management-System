@@ -3906,48 +3906,55 @@ export default function App() {
       </>
     );
 
+    const renderArchitecturalBackdrop = (variant = 'panel') => (
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              variant === 'page'
+                ? 'radial-gradient(ellipse 80% 50% at 25% 5%, rgba(20, 128, 132, 0.36) 0%, rgba(11, 58, 76, 0.2) 45%, transparent 75%), radial-gradient(circle at 82% 18%, rgba(45, 212, 191, 0.12) 0%, transparent 50%), linear-gradient(180deg, #0b3540 0%, #081c33 50%, #050f1f 100%)'
+                : 'radial-gradient(ellipse 95% 60% at 28% 8%, rgba(22, 138, 140, 0.45) 0%, rgba(13, 72, 88, 0.22) 48%, transparent 78%), radial-gradient(circle at 85% 18%, rgba(45, 212, 191, 0.15) 0%, transparent 52%), linear-gradient(180deg, #0e404b 0%, #09213a 50%, #061224 100%)',
+          }}
+        />
+        <svg
+          className="absolute inset-0 w-full h-full"
+          viewBox="0 0 600 800"
+          preserveAspectRatio="xMidYMin slice"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          style={{
+            WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.55) 45%, transparent 82%)',
+            maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.55) 45%, transparent 82%)',
+          }}
+        >
+          <g stroke="#5eead4" strokeWidth="1" strokeOpacity={variant === 'page' ? '0.16' : '0.24'}>
+            <path d="M 40 240 V 140 A 140 140 0 0 1 320 140 V 380" />
+            <path d="M 85 215 V 140 A 95 95 0 0 1 275 140 V 340" />
+            <path d="M 130 190 V 140 A 50 50 0 0 1 230 140 V 295" />
+            <line x1="180" y1="0" x2="180" y2="430" />
+            <line x1="230" y1="0" x2="230" y2="395" />
+            <line x1="0" y1="75" x2="600" y2="75" />
+            <line x1="0" y1="140" x2="600" y2="140" />
+            <line x1="0" y1="215" x2="520" y2="215" />
+            <line x1="0" y1="320" x2="320" y2="0" />
+            <line x1="0" y1="100" x2="260" y2="360" />
+            <line x1="40" y1="0" x2="420" y2="380" />
+          </g>
+        </svg>
+      </div>
+    );
+
     if (isAdminPortalRoute) {
       return (
-        <div className="min-h-screen relative overflow-hidden bg-gradient-to-br from-[#061426] via-[#0b2339] to-[#0d333b] flex items-center justify-center p-4 sm:p-6">
+        <div className="min-h-screen relative overflow-hidden bg-[#050f1f] flex items-center justify-center p-4 sm:p-6">
           {toastNode}
-
-          {/* Subtle architectural geometric line art in background */}
-          <svg
-            className="pointer-events-none absolute inset-0 w-full h-full opacity-20"
-            xmlns="http://www.w3.org/2000/svg"
-            preserveAspectRatio="none"
-          >
-            <g stroke="#2dd4bf" strokeWidth="1" fill="none" strokeOpacity="0.35">
-              <circle cx="92%" cy="14%" r="110" />
-              <circle cx="92%" cy="14%" r="72" />
-              <line x1="82%" y1="0" x2="82%" y2="32%" />
-              <line x1="76%" y1="14%" x2="100%" y2="14%" />
-              <circle cx="8%" cy="88%" r="120" />
-              <circle cx="8%" cy="88%" r="78" />
-              <line x1="0" y1="88%" x2="24%" y2="88%" />
-              <line x1="12%" y1="68%" x2="12%" y2="100%" />
-            </g>
-          </svg>
+          {renderArchitecturalBackdrop('page')}
 
           <div className="relative z-10 w-full max-w-[920px] bg-white rounded-2xl shadow-2xl border border-white/10 overflow-hidden grid grid-cols-1 md:grid-cols-2">
             {/* Left Dark Navy Panel */}
-            <div className="bg-[#10203d] text-white p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden">
-              {/* Subtle Islamic geometric pattern */}
-              <svg
-                className="pointer-events-none absolute top-0 right-0 w-64 h-64 opacity-15"
-                viewBox="0 0 240 240"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <g stroke="#94a3b8" strokeWidth="1">
-                  <path d="M0 60 H240 M0 120 H240 M0 180 H240 M60 0 V240 M120 0 V240 M180 0 V240" strokeOpacity="0.45" />
-                  <polygon points="150,20 158,38 178,38 162,50 168,68 150,57 132,68 138,50 122,38 142,38" strokeOpacity="0.6" />
-                  <rect x="75" y="75" width="30" height="30" transform="rotate(45 90 90)" strokeOpacity="0.55" />
-                  <path d="M205 28 A22 22 0 1 0 205 72 A17 17 0 1 1 205 28 Z" strokeOpacity="0.65" />
-                  <rect x="135" y="135" width="30" height="30" strokeOpacity="0.45" />
-                  <rect x="135" y="135" width="30" height="30" transform="rotate(45 150 150)" strokeOpacity="0.45" />
-                </g>
-              </svg>
+            <div className="bg-[#061224] text-white p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+              {renderArchitecturalBackdrop('panel')}
 
               <div className="relative z-10">
                 <div className="w-16 h-16 rounded-2xl bg-white p-1.5 shadow-lg mb-6 flex items-center justify-center">
@@ -4012,32 +4019,8 @@ export default function App() {
         {toastNode}
 
         {/* Left Dark Hero Panel */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#08172b] via-[#0b2038] to-[#0a2c38] text-white p-6 sm:p-12 lg:p-16 flex flex-col justify-center">
-          {/* Subtle grid & constellation lines */}
-          <div
-            className="pointer-events-none absolute inset-0 opacity-15"
-            style={{
-              backgroundImage:
-                'linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px)',
-              backgroundSize: '64px 64px',
-            }}
-          />
-          <svg
-            className="pointer-events-none absolute inset-0 w-full h-full opacity-30"
-            xmlns="http://www.w3.org/2000/svg"
-            preserveAspectRatio="none"
-          >
-            <g stroke="#2dd4bf" strokeWidth="1" fill="none" strokeOpacity="0.45">
-              <polyline points="0,78% 18%,68% 36%,82% 58%,72%" />
-              <polyline points="54%,12% 74%,28% 96%,18%" />
-              <path d="M0,18% Q35%,4% 72%,16% T100%,10%" strokeOpacity="0.25" />
-            </g>
-            <g fill="#2dd4bf" fillOpacity="0.6">
-              <circle cx="18%" cy="68%" r="2.5" />
-              <circle cx="36%" cy="82%" r="2.5" />
-              <circle cx="74%" cy="28%" r="2.5" />
-            </g>
-          </svg>
+        <div className="relative overflow-hidden bg-[#061224] text-white p-6 sm:p-12 lg:p-16 flex flex-col justify-center">
+          {renderArchitecturalBackdrop('panel')}
 
           <div className="relative z-10 max-w-md mx-auto w-full">
             <div className="flex items-center gap-4">
