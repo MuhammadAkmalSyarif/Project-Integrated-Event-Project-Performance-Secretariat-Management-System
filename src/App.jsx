@@ -72,7 +72,17 @@ export default function App() {
   const [editingUser, setEditingUser] = useState(null);
   const [editingDivision, setEditingDivision] = useState(null);
   const [showAddDivisionModal, setShowAddDivisionModal] = useState(false);
-  const [newDivision, setNewDivision] = useState({ code: '', name: '', coordinator: '', members: 5, kpiWeight: 10 });
+  const [newDivision, setNewDivision] = useState({
+    code: '',
+    name: '',
+    coordinator: '',
+    members: 5,
+    kpiWeight: 10,
+    createAccount: true,
+    linkExistingUserId: '',
+    picEmail: '',
+    picPassword: '',
+  });
   const [editingCoreMember, setEditingCoreMember] = useState(null);
   const [showAddCoreModal, setShowAddCoreModal] = useState(false);
   const [newCoreMember, setNewCoreMember] = useState({ position: '', name: '' });
@@ -723,6 +733,35 @@ export default function App() {
     setShareTargetAccount(null);
   };
 
+  const getDivisionRoleName = (div) => {
+    if (!div) return 'Divisi Acara';
+    if (div.id === 'DIV-02' || div.name?.trim().toLowerCase() === 'sekretariat') {
+      return 'Divisi Kesekretariatan';
+    }
+    return `Divisi ${div.name.trim()}`;
+  };
+
+  const buildUniqueUsername = (email, fallbackName, existingAccounts) => {
+    const baseUsername = ((email || '').split('@')[0] || (fallbackName || '').trim())
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'user';
+    let derivedUsername = baseUsername;
+    let suffix = 2;
+    while (existingAccounts.some((u) => (u.username || '').toLowerCase() === derivedUsername)) {
+      derivedUsername = `${baseUsername}_${suffix++}`;
+    }
+    return derivedUsername;
+  };
+
+  const getNextUserId = (existingAccounts) => {
+    const maxNum = existingAccounts.reduce((max, u) => {
+      const m = parseInt(String(u.id).replace('USR-', ''), 10);
+      return Number.isFinite(m) && m > max ? m : max;
+    }, 0);
+    return `USR-${String(maxNum + 1).padStart(2, '0')}`;
+  };
+
   const handleAddUserAccount = (e) => {
     e.preventDefault();
     const normalizedEmail = newUser.email.trim().toLowerCase();
@@ -734,26 +773,28 @@ export default function App() {
       showToast(`Email "${normalizedEmail}" sudah digunakan. Pilih email lain.`, 'error');
       return;
     }
-    const baseUsername = (normalizedEmail.split('@')[0] || newUser.name.trim())
-      .toLowerCase()
-      .replace(/[^a-z0-9._-]+/g, '_')
-      .replace(/^_+|_+$/g, '') || 'user';
-    let derivedUsername = baseUsername;
-    let suffix = 2;
-    while (userAccounts.some((u) => (u.username || '').toLowerCase() === derivedUsername)) {
-      derivedUsername = `${baseUsername}_${suffix++}`;
-    }
+    const derivedUsername = buildUniqueUsername(normalizedEmail, newUser.name, userAccounts);
+    const isGlobalRole = newUser.role === 'Admin' || newUser.role === 'Project Manager';
     const createdUser = {
-      id: `USR-${String(userAccounts.length + 1).padStart(2, '0')}`,
+      id: getNextUserId(userAccounts),
       name: newUser.name.trim(),
       username: derivedUsername,
       password: newUser.password,
       email: normalizedEmail,
       role: newUser.role,
-      divId: newUser.role === 'Admin' || newUser.role === 'Project Manager' ? null : newUser.divId,
+      divId: isGlobalRole ? null : newUser.divId,
       status: 'Active',
     };
     setUserAccounts([createdUser, ...userAccounts]);
+    if (!isGlobalRole && createdUser.divId) {
+      setDivisions((prev) =>
+        prev.map((d) =>
+          d.id === createdUser.divId && (!d.picUserId || !d.coordinator || d.coordinator === '-')
+            ? { ...d, coordinator: createdUser.name, picUserId: createdUser.id }
+            : d
+        )
+      );
+    }
     if (normalizedEmail) {
       setHiddenEmails((prev) => prev.filter((em) => em.toLowerCase() !== normalizedEmail.toLowerCase()));
       if (!savedEmails.some((em) => em.toLowerCase() === normalizedEmail.toLowerCase())) {
@@ -777,35 +818,64 @@ export default function App() {
   const handleSaveEditUser = (e) => {
     e.preventDefault();
     if (!editingUser || !editingUser.name.trim() || !editingUser.email.trim()) return;
+    const isGlobalRole = editingUser.role === 'Admin' || editingUser.role === 'Project Manager';
     const updatedUser = {
       ...editingUser,
-      divId: editingUser.role === 'Admin' || editingUser.role === 'Project Manager' ? null : editingUser.divId,
+      name: editingUser.name.trim(),
+      email: editingUser.email.trim().toLowerCase(),
+      divId: isGlobalRole ? null : editingUser.divId,
     };
     setUserAccounts((prev) =>
       prev.map((u) => (u.id === updatedUser.id ? { ...u, ...updatedUser } : u))
     );
-    showToast(`Akun ${editingUser.name} berhasil diperbarui.`);
+    if (!isGlobalRole && updatedUser.divId) {
+      setDivisions((prev) =>
+        prev.map((d) =>
+          d.id === updatedUser.divId && (d.picUserId === updatedUser.id || !d.picUserId || d.coordinator === '-')
+            ? { ...d, coordinator: updatedUser.name, picUserId: updatedUser.id }
+            : d
+        )
+      );
+    }
+    showToast(`Akun ${updatedUser.name} berhasil diperbarui.`);
     setEditingUser(null);
   };
 
   const handleSaveEditDivision = (e) => {
     e.preventDefault();
     if (!editingDivision || !editingDivision.name.trim()) return;
-    setDivisions((prev) =>
-      prev.map((d) =>
-        d.id === editingDivision.id
-          ? {
-              ...d,
-              name: editingDivision.name.trim(),
-              code: editingDivision.code.trim().toUpperCase(),
-              coordinator: editingDivision.coordinator.trim(),
-              members: Number(editingDivision.members) || 0,
-              kpiWeight: Number(editingDivision.kpiWeight) || 0,
-            }
-          : d
-      )
+    const trimmedName = editingDivision.name.trim();
+    const trimmedCoordinator = editingDivision.coordinator.trim() || '-';
+    const updatedDivMeta = {
+      id: editingDivision.id,
+      name: trimmedName,
+      code: editingDivision.code.trim().toUpperCase(),
+      coordinator: trimmedCoordinator,
+      members: Number(editingDivision.members) || 0,
+      kpiWeight: Number(editingDivision.kpiWeight) || 0,
+      picUserId: editingDivision.picUserId || null,
+    };
+    const nextRoleName = getDivisionRoleName(updatedDivMeta);
+    const divAccounts = userAccounts.filter(
+      (u) => u.divId === editingDivision.id && u.role !== 'Admin' && u.role !== 'Project Manager'
     );
-    showToast(`Divisi ${editingDivision.name} berhasil diperbarui.`);
+    const targetPicId = updatedDivMeta.picUserId || (divAccounts.length === 1 ? divAccounts[0].id : null);
+
+    setDivisions((prev) =>
+      prev.map((d) => (d.id === editingDivision.id ? { ...d, ...updatedDivMeta, picUserId: targetPicId } : d))
+    );
+    setUserAccounts((prev) =>
+      prev.map((u) => {
+        if (u.divId !== editingDivision.id || u.role === 'Admin' || u.role === 'Project Manager') return u;
+        const shouldSyncName = targetPicId && u.id === targetPicId && trimmedCoordinator !== '-';
+        return {
+          ...u,
+          role: nextRoleName,
+          name: shouldSyncName ? trimmedCoordinator : u.name,
+        };
+      })
+    );
+    showToast(`Divisi ${trimmedName} berhasil diperbarui.`);
     setEditingDivision(null);
   };
 
@@ -821,22 +891,92 @@ export default function App() {
       const m = parseInt(String(d.id).replace('DIV-', ''), 10);
       return Number.isFinite(m) && m > max ? m : max;
     }, 0);
+    const newDivId = `DIV-${String(maxNum + 1).padStart(2, '0')}`;
+    const trimmedName = newDivision.name.trim();
+    const trimmedCoord = newDivision.coordinator.trim() || '-';
     const created = {
-      id: `DIV-${String(maxNum + 1).padStart(2, '0')}`,
-      name: newDivision.name.trim(),
+      id: newDivId,
+      name: trimmedName,
       code: newDivision.code.trim().toUpperCase(),
-      coordinator: newDivision.coordinator.trim() || '-',
+      coordinator: trimmedCoord,
       members: Number(newDivision.members) || 0,
       kpiWeight: Math.max(0, Math.min(100, Number(newDivision.kpiWeight) || 0)),
       timelineScore: 0,
       taskScore: 0,
       qualityScore: 0,
       collabScore: 0,
+      picUserId: null,
     };
+    const divRoleName = getDivisionRoleName(created);
+
+    if (newDivision.createAccount) {
+      if (newDivision.linkExistingUserId) {
+        const existingUser = userAccounts.find((u) => u.id === newDivision.linkExistingUserId);
+        if (existingUser) {
+          created.picUserId = existingUser.id;
+          if (!newDivision.coordinator.trim()) {
+            created.coordinator = existingUser.name;
+          }
+          setUserAccounts((prev) =>
+            prev.map((u) =>
+              u.id === existingUser.id
+                ? {
+                    ...u,
+                    name: newDivision.coordinator.trim() || u.name,
+                    divId: created.id,
+                    role: u.role === 'Admin' || u.role === 'Project Manager' ? u.role : divRoleName,
+                  }
+                : u
+            )
+          );
+        }
+      } else {
+        const normalizedEmail = (newDivision.picEmail.trim() || generateAutoEmail(trimmedCoord)).toLowerCase();
+        if (!normalizedEmail || !newDivision.picPassword.trim()) {
+          showToast('Email dan Password akun PIC wajib diisi jika membuat akun baru.', 'error');
+          return;
+        }
+        if (userAccounts.some((u) => (u.email || '').toLowerCase() === normalizedEmail)) {
+          showToast(`Email "${normalizedEmail}" sudah digunakan. Pilih email lain atau hubungkan akun yang ada.`, 'error');
+          return;
+        }
+        const createdUser = {
+          id: getNextUserId(userAccounts),
+          name: trimmedCoord === '-' ? `PIC ${trimmedName}` : trimmedCoord,
+          username: buildUniqueUsername(normalizedEmail, trimmedCoord, userAccounts),
+          password: newDivision.picPassword,
+          email: normalizedEmail,
+          role: divRoleName,
+          divId: created.id,
+          status: 'Active',
+        };
+        created.picUserId = createdUser.id;
+        setUserAccounts((prev) => [createdUser, ...prev]);
+        setHiddenEmails((prev) => prev.filter((em) => em.toLowerCase() !== normalizedEmail));
+        if (!savedEmails.some((em) => em.toLowerCase() === normalizedEmail)) {
+          setSavedEmails((prev) => [normalizedEmail, ...prev]);
+        }
+      }
+    }
+
     setDivisions((prev) => [...prev, created]);
-    setNewDivision({ code: '', name: '', coordinator: '', members: 5, kpiWeight: 10 });
+    setNewDivision({
+      code: '',
+      name: '',
+      coordinator: '',
+      members: 5,
+      kpiWeight: 10,
+      createAccount: true,
+      linkExistingUserId: '',
+      picEmail: '',
+      picPassword: '',
+    });
     setShowAddDivisionModal(false);
-    showToast(`Divisi ${created.name} berhasil ditambahkan ke susunan panitia.`);
+    showToast(
+      created.picUserId
+        ? `Divisi ${created.name} & akun login PIC berhasil ditambahkan.`
+        : `Divisi ${created.name} berhasil ditambahkan ke susunan panitia.`
+    );
   };
 
   const handleDeleteDivision = (div) => {
@@ -844,8 +984,14 @@ export default function App() {
       showToast('Minimal harus ada 1 divisi dalam susunan panitia.', 'error');
       return;
     }
+    const affectedCount = userAccounts.filter((u) => u.divId === div.id).length;
     setDivisions((prev) => prev.filter((d) => d.id !== div.id));
-    showToast(`Divisi ${div.name} dihapus dari susunan panitia.`);
+    if (affectedCount > 0) {
+      setUserAccounts((prev) => prev.map((u) => (u.divId === div.id ? { ...u, divId: null } : u)));
+      showToast(`Divisi ${div.name} dihapus. ${affectedCount} akun terkait dilepas dari divisi tersebut.`);
+    } else {
+      showToast(`Divisi ${div.name} dihapus dari susunan panitia.`);
+    }
   };
 
   const handleSaveCoreMember = (e) => {
@@ -2463,7 +2609,23 @@ export default function App() {
                                 <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">{d.code}</span>
                               </td>
                               <td className="px-5 py-3 font-bold text-navy-900">{d.name}</td>
-                              <td className="px-5 py-3 text-xs text-slate-700 font-medium">{d.coordinator}</td>
+                              <td className="px-5 py-3 text-xs text-slate-700 font-medium">
+                                {(() => {
+                                  const linkedAcc =
+                                    (d.picUserId && userAccounts.find((u) => u.id === d.picUserId)) ||
+                                    userAccounts.find((u) => u.divId === d.id);
+                                  return (
+                                    <div className="flex flex-col gap-0.5">
+                                      <span>{d.coordinator}</span>
+                                      {linkedAcc ? (
+                                        <span className="text-[11px] font-mono text-teal-700">@{linkedAcc.username || linkedAcc.email}</span>
+                                      ) : (
+                                        <span className="text-[11px] text-amber-600">Belum ada akun login</span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
+                              </td>
                               <td className="px-5 py-3 text-xs text-slate-600 text-center">{d.members} Orang</td>
                               <td className="px-5 py-3 text-center">
                                 {isAdmin ? (
@@ -4201,6 +4363,31 @@ export default function App() {
                 <label className="font-semibold text-slate-600 block mb-1">Koordinator Divisi *</label>
                 <input required type="text" value={editingDivision.coordinator} onChange={(e) => setEditingDivision({ ...editingDivision, coordinator: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
               </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Akun Login PIC Terhubung</label>
+                <select
+                  value={editingDivision.picUserId || ''}
+                  onChange={(e) => {
+                    const picUserId = e.target.value;
+                    const acc = userAccounts.find((u) => u.id === picUserId);
+                    setEditingDivision({
+                      ...editingDivision,
+                      picUserId,
+                      coordinator: acc ? acc.name : editingDivision.coordinator,
+                    });
+                  }}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                >
+                  <option value="">-- Otomatis / Tidak ditautkan khusus --</option>
+                  {userAccounts
+                    .filter((u) => u.divId === editingDivision.id || u.id === editingDivision.picUserId)
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} (@{u.username || u.email})
+                      </option>
+                    ))}
+                </select>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Jumlah Anggota</label>
@@ -4240,7 +4427,21 @@ export default function App() {
               </div>
               <div>
                 <label className="font-semibold text-slate-600 block mb-1">Koordinator Divisi *</label>
-                <input required type="text" value={newDivision.coordinator} onChange={(e) => setNewDivision({ ...newDivision, coordinator: e.target.value })} placeholder="Nama koordinator" className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                <input
+                  required
+                  type="text"
+                  value={newDivision.coordinator}
+                  onChange={(e) => {
+                    const coordinator = e.target.value;
+                    setNewDivision((prev) => ({
+                      ...prev,
+                      coordinator,
+                      picEmail: prev.linkExistingUserId ? prev.picEmail : generateAutoEmail(coordinator),
+                    }));
+                  }}
+                  placeholder="Nama koordinator"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -4251,6 +4452,70 @@ export default function App() {
                   <label className="font-semibold text-slate-600 block mb-1">Bobot KPI (%)</label>
                   <input required type="number" min={0} max={100} value={newDivision.kpiWeight} onChange={(e) => setNewDivision({ ...newDivision, kpiWeight: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
                 </div>
+              </div>
+              <div className="pt-2 border-t border-slate-100 space-y-2.5">
+                <label className="flex items-center gap-2 font-semibold text-navy-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(newDivision.createAccount)}
+                    onChange={(e) => setNewDivision({ ...newDivision, createAccount: e.target.checked })}
+                    className="rounded border-slate-300 text-navy-800"
+                  />
+                  Sekaligus buat / hubungkan Akun Login PIC
+                </label>
+                {newDivision.createAccount && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+                    <div>
+                      <label className="font-semibold text-slate-600 block mb-1">Mode Akun PIC</label>
+                      <select
+                        value={newDivision.linkExistingUserId}
+                        onChange={(e) => {
+                          const uid = e.target.value;
+                          const matched = userAccounts.find((u) => u.id === uid);
+                          setNewDivision((prev) => ({
+                            ...prev,
+                            linkExistingUserId: uid,
+                            coordinator: matched && !prev.coordinator.trim() ? matched.name : prev.coordinator,
+                          }));
+                        }}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                      >
+                        <option value="">+ Buat akun login baru untuk koordinator ini</option>
+                        {userAccounts.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            Hubungkan akun ada: {u.name} (@{u.username || u.email})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {!newDivision.linkExistingUserId && (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="font-semibold text-slate-600 block mb-1">Email Login *</label>
+                          <input
+                            required
+                            type="email"
+                            value={newDivision.picEmail}
+                            onChange={(e) => setNewDivision({ ...newDivision, picEmail: e.target.value })}
+                            placeholder="pic@hidaevent.or.id"
+                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="font-semibold text-slate-600 block mb-1">Password Login *</label>
+                          <input
+                            required
+                            type="text"
+                            value={newDivision.picPassword}
+                            onChange={(e) => setNewDivision({ ...newDivision, picPassword: e.target.value })}
+                            placeholder="Buat password"
+                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white font-mono"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
