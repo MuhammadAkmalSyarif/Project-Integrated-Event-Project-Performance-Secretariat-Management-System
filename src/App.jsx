@@ -1281,6 +1281,7 @@ export default function App() {
     let grandTotal = 0;
     let grandUsed = 0;
     let totalItems = 0;
+    const matchedIds = new Set();
 
     targetDivisions.forEach((div) => {
       const divBudgets = budgets.filter(
@@ -1290,9 +1291,12 @@ export default function App() {
       let subTotal = 0;
       let subUsed = 0;
       divBudgets.forEach((b) => {
-        const rem = Math.max(0, b.total - b.used);
-        subTotal += b.total;
-        subUsed += b.used;
+        matchedIds.add(b.id);
+        const totalVal = Number(b.total || 0);
+        const usedVal = Number(b.used || 0);
+        const rem = Math.max(0, totalVal - usedVal);
+        subTotal += totalVal;
+        subUsed += usedVal;
         totalItems += 1;
         rows.push([
           div.code,
@@ -1302,8 +1306,8 @@ export default function App() {
           b.item,
           b.qty,
           b.unitCost,
-          b.total,
-          b.used,
+          totalVal,
+          usedVal,
           rem,
           b.status,
           b.note || '-',
@@ -1326,6 +1330,38 @@ export default function App() {
         '',
       ]);
     });
+
+    if (divFilter === 'ALL') {
+      const orphanBudgets = budgets.filter(
+        (b) => !matchedIds.has(b.id) && (statusFilter === 'ALL' || b.status === statusFilter)
+      );
+      orphanBudgets.forEach((b) => {
+        const totalVal = Number(b.total || 0);
+        const usedVal = Number(b.used || 0);
+        grandTotal += totalVal;
+        grandUsed += usedVal;
+        totalItems += 1;
+        rows.push([
+          b.divId || '-',
+          b.divId || 'Lainnya',
+          b.id,
+          b.date || '-',
+          b.item,
+          b.qty,
+          b.unitCost,
+          totalVal,
+          usedVal,
+          Math.max(0, totalVal - usedVal),
+          b.status,
+          b.note || '-',
+        ]);
+      });
+    }
+
+    if (totalItems === 0) {
+      showToast('Tidak ada data pengajuan RAB untuk filter yang dipilih.', 'info');
+      return;
+    }
 
     rows.push([
       'ALL',
@@ -1445,8 +1481,11 @@ export default function App() {
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(`File ${filename} berhasil diunduh.`);
   };
 
@@ -2349,136 +2388,6 @@ export default function App() {
             </div>
           </div>
         )}
-
-        {divTab === 'rab_all' && (() => {
-          const allFilteredBudgets = budgets.filter(
-            (b) =>
-              (rabAllFilterDiv === 'ALL' || b.divId === rabAllFilterDiv) &&
-              (rabAllFilterStatus === 'ALL' || b.status === rabAllFilterStatus)
-          );
-          const allTotalRab = allFilteredBudgets.reduce((s, b) => s + b.total, 0);
-          const allApprovedRab = allFilteredBudgets.filter((b) => b.status === 'Approved').reduce((s, b) => s + b.total, 0);
-          const allUsedRab = allFilteredBudgets.reduce((s, b) => s + b.used, 0);
-          const allRemainRab = Math.max(0, allTotalRab - allUsedRab);
-
-          return (
-            <div className="space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase text-slate-500">Total Pengajuan RAB (Seluruh Divisi)</p>
-                  <p className="text-lg font-bold text-navy-900 font-mono mt-1">{formatIDR(allTotalRab)}</p>
-                  <p className="text-[11px] text-slate-500">{allFilteredBudgets.length} Item Pengajuan</p>
-                </div>
-                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase text-slate-500">Total RAB Disetujui (Approved)</p>
-                  <p className="text-lg font-bold text-teal-700 font-mono mt-1">{formatIDR(allApprovedRab)}</p>
-                </div>
-                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase text-slate-500">Total Dana Terpakai</p>
-                  <p className="text-lg font-bold text-orange-600 font-mono mt-1">{formatIDR(allUsedRab)}</p>
-                </div>
-                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase text-slate-500">Sisa Anggaran Keseluruhan</p>
-                  <p className="text-lg font-bold text-emerald-700 font-mono mt-1">{formatIDR(allRemainRab)}</p>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3">
-                  <div>
-                    <h3 className="font-bold text-navy-900 text-sm">Rekap & Download Pengajuan RAB Keseluruhan (Seluruh Divisi)</h3>
-                    <p className="text-xs text-slate-500">Unduh rekap lengkap pengajuan RAB lintas seluruh divisi dalam format CSV/Excel atau Cetak PDF.</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 no-print">
-                    <select
-                      value={rabAllFilterDiv}
-                      onChange={(e) => setRabAllFilterDiv(e.target.value)}
-                      className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700 bg-white"
-                    >
-                      <option value="ALL">Semua Divisi</option>
-                      {divisions.map((d) => (
-                        <option key={d.id} value={d.id}>{d.code} — {d.name}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={rabAllFilterStatus}
-                      onChange={(e) => setRabAllFilterStatus(e.target.value)}
-                      className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700 bg-white"
-                    >
-                      <option value="ALL">Semua Status</option>
-                      <option value="Approved">Approved</option>
-                      <option value="Pending">Pending</option>
-                      <option value="Rejected">Rejected</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => handleExportAllRabCsv(rabAllFilterDiv, rabAllFilterStatus)}
-                      className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5"
-                    >
-                      <Icon name="download" className="w-3.5 h-3.5" /> Download RAB Keseluruhan (CSV)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => window.print()}
-                      className="bg-navy-800 hover:bg-navy-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5"
-                    >
-                      <Icon name="printer" className="w-3.5 h-3.5" /> Cetak / PDF
-                    </button>
-                  </div>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
-                    <thead className="bg-slate-50 text-xs uppercase text-slate-500 font-semibold">
-                      <tr>
-                        <th className="px-5 py-3">ID</th>
-                        <th className="px-5 py-3">Divisi</th>
-                        <th className="px-5 py-3">Item Kebutuhan</th>
-                        <th className="px-5 py-3 text-right">Qty × Harga</th>
-                        <th className="px-5 py-3 text-right">Total RAB</th>
-                        <th className="px-5 py-3 text-right">Terpakai</th>
-                        <th className="px-5 py-3 text-right">Sisa</th>
-                        <th className="px-5 py-3">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {allFilteredBudgets.length === 0 ? (
-                        <tr>
-                          <td colSpan="8" className="px-5 py-8 text-center text-xs text-slate-400">
-                            Belum ada data pengajuan RAB untuk filter ini.
-                          </td>
-                        </tr>
-                      ) : (
-                        allFilteredBudgets.map((b) => {
-                          const div = divisions.find((d) => d.id === b.divId);
-                          const rem = Math.max(0, b.total - b.used);
-                          return (
-                            <tr key={b.id} className="hover:bg-slate-50">
-                              <td className="px-5 py-3 font-mono text-xs text-slate-500">{b.id}</td>
-                              <td className="px-5 py-3 text-xs font-semibold text-navy-900">{div?.name || b.divId}</td>
-                              <td className="px-5 py-3">
-                                <p className="text-xs font-semibold text-slate-800">{b.item}</p>
-                                {b.note && <p className="text-[11px] text-slate-400">{b.note}</p>}
-                              </td>
-                              <td className="px-5 py-3 text-right font-mono text-xs text-slate-600">{b.qty} × {formatIDR(b.unitCost)}</td>
-                              <td className="px-5 py-3 text-right font-mono text-xs font-semibold">{formatIDR(b.total)}</td>
-                              <td className="px-5 py-3 text-right font-mono text-xs text-orange-700">{formatIDR(b.used)}</td>
-                              <td className="px-5 py-3 text-right font-mono text-xs text-teal-700 font-semibold">{formatIDR(rem)}</td>
-                              <td className="px-5 py-3 text-xs">
-                                <span className={`px-2 py-0.5 rounded-full font-semibold ${b.status === 'Approved' ? 'bg-teal-100 text-teal-800' : b.status === 'Rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}`}>
-                                  {b.status}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
       </div>
     );
   };
@@ -2504,7 +2413,7 @@ export default function App() {
 
     return (
       <div className="space-y-5">
-        <div className="flex flex-wrap justify-between items-center gap-3">
+        <div className="flex flex-wrap justify-between items-center gap-3 no-print">
           <div>
             <h2 className="text-lg font-bold text-navy-900">Divisions, Accounts & Budget Management</h2>
             <p className="text-xs text-slate-500">
@@ -2862,6 +2771,12 @@ export default function App() {
 
           return (
             <div className="space-y-5">
+              <div className="hidden print:block border-b border-slate-300 pb-3 mb-2">
+                <h2 className="text-base font-bold text-navy-900">Rekap Pengajuan RAB Keseluruhan — {activeEvent.name}</h2>
+                <p className="text-xs text-slate-600">
+                  Filter Divisi: {rabAllFilterDiv === 'ALL' ? 'Semua Divisi' : divisions.find((d) => d.id === rabAllFilterDiv)?.name || rabAllFilterDiv} | Status: {rabAllFilterStatus === 'ALL' ? 'Semua Status' : rabAllFilterStatus}
+                </p>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
                   <p className="text-[11px] font-semibold uppercase text-slate-500">Total Pengajuan RAB (Seluruh Divisi)</p>
@@ -2972,6 +2887,17 @@ export default function App() {
                         })
                       )}
                     </tbody>
+                    {allFilteredBudgets.length > 0 && (
+                      <tfoot className="bg-slate-50 border-t-2 border-slate-200 text-xs font-bold text-navy-900">
+                        <tr>
+                          <td colSpan="4" className="px-5 py-3 text-right uppercase">Grand Total ({allFilteredBudgets.length} Item)</td>
+                          <td className="px-5 py-3 text-right font-mono">{formatIDR(allTotalRab)}</td>
+                          <td className="px-5 py-3 text-right font-mono text-orange-700">{formatIDR(allUsedRab)}</td>
+                          <td className="px-5 py-3 text-right font-mono text-teal-700">{formatIDR(allRemainRab)}</td>
+                          <td className="px-5 py-3"></td>
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
               </div>
