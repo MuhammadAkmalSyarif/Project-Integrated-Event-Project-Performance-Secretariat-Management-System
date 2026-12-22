@@ -175,22 +175,27 @@ export default function App() {
       try {
         const jsonStr = decodeURIComponent(escape(atob(inviteToken)));
         const invited = JSON.parse(jsonStr);
-        if (invited && invited.username) {
+        if (invited && (invited.email || invited.username)) {
           setUserAccounts((prev) => {
             const exists = prev.some(
-              (u) => u.id === invited.id || (u.username && u.username.toLowerCase() === invited.username.toLowerCase())
+              (u) =>
+                u.id === invited.id ||
+                (invited.email && u.email && u.email.toLowerCase() === invited.email.toLowerCase()) ||
+                (invited.username && u.username && u.username.toLowerCase() === invited.username.toLowerCase())
             );
             if (exists) {
               return prev.map((u) =>
-                u.id === invited.id || (u.username && u.username.toLowerCase() === invited.username.toLowerCase())
+                u.id === invited.id ||
+                (invited.email && u.email && u.email.toLowerCase() === invited.email.toLowerCase()) ||
+                (invited.username && u.username && u.username.toLowerCase() === invited.username.toLowerCase())
                   ? { ...u, ...invited }
                   : u
               );
             }
             return [invited, ...prev];
           });
-          setLoginForm((prev) => ({ ...prev, username: invited.username }));
-          showToast(`Akun ${invited.name || invited.username} tersinkron. Silakan masukkan password untuk login.`);
+          setLoginForm((prev) => ({ ...prev, username: invited.email || invited.username }));
+          showToast(`Akun ${invited.name || invited.email || invited.username} tersinkron. Silakan masukkan password untuk login.`);
         }
       } catch {
         // ignore invalid invite token
@@ -326,12 +331,12 @@ export default function App() {
 
     const found = userAccounts.find(
       (u) =>
-        (u.username || '').toLowerCase() === uname &&
+        ((u.email || '').toLowerCase() === uname || (u.username || '').toLowerCase() === uname) &&
         u.password === pwd &&
         u.role !== 'Admin'
     );
     if (!found) {
-      setLoginError('Username atau password salah, atau akun belum dibuat oleh Admin.');
+      setLoginError('Email/Username atau password salah, atau akun belum dibuat oleh Admin.');
       return;
     }
     if (found.status !== 'Active') {
@@ -641,9 +646,8 @@ export default function App() {
     const lines = [
       '*Akses Akun Event360 Management System*',
       `Nama: ${account.name || '-'}`,
-      `Username Login: ${account.username || '-'}`,
+      `Email Login: ${account.email || '-'}`,
       `Password: ${account.password || '-'}`,
-      `Email: ${account.email || '-'}`,
       `Divisi: ${divName}`,
       `Role Akses: ${account.role || '-'}`,
       `Link Portal User: ${loginUrl}`,
@@ -676,18 +680,6 @@ export default function App() {
       return;
     }
 
-    if (channel === 'tiktok') {
-      try {
-        await navigator.clipboard.writeText(shareText);
-      } catch {
-        // ignore clipboard error if blocked
-      }
-      window.open('https://www.tiktok.com/messages', '_blank', 'noopener,noreferrer');
-      showToast('Detail akun disalin! Tempelkan di pesan TikTok.');
-      setShareTargetAccount(null);
-      return;
-    }
-
     try {
       await navigator.clipboard.writeText(shareText);
       showToast('Detail akun & link login berhasil disalin!');
@@ -699,22 +691,30 @@ export default function App() {
 
   const handleAddUserAccount = (e) => {
     e.preventDefault();
-    const normalizedUsername = newUser.username.trim().toLowerCase().replace(/\s+/g, '_');
-    const normalizedEmail = newUser.email.trim();
-    if (!newUser.name.trim() || !normalizedUsername || !newUser.password.trim()) {
-      showToast('Nama, Username, dan Password wajib diisi.', 'error');
+    const normalizedEmail = newUser.email.trim().toLowerCase();
+    if (!newUser.name.trim() || !normalizedEmail || !newUser.password.trim()) {
+      showToast('Nama, Email Login, dan Password wajib diisi.', 'error');
       return;
     }
-    if (userAccounts.some((u) => (u.username || '').toLowerCase() === normalizedUsername)) {
-      showToast(`Username "${normalizedUsername}" sudah digunakan. Pilih username lain.`, 'error');
+    if (userAccounts.some((u) => (u.email || '').toLowerCase() === normalizedEmail)) {
+      showToast(`Email "${normalizedEmail}" sudah digunakan. Pilih email lain.`, 'error');
       return;
+    }
+    const baseUsername = (normalizedEmail.split('@')[0] || newUser.name.trim())
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'user';
+    let derivedUsername = baseUsername;
+    let suffix = 2;
+    while (userAccounts.some((u) => (u.username || '').toLowerCase() === derivedUsername)) {
+      derivedUsername = `${baseUsername}_${suffix++}`;
     }
     const createdUser = {
       id: `USR-${String(userAccounts.length + 1).padStart(2, '0')}`,
       name: newUser.name.trim(),
-      username: normalizedUsername,
+      username: derivedUsername,
       password: newUser.password,
-      email: normalizedEmail || `${normalizedUsername}@event360.or.id`,
+      email: normalizedEmail,
       role: newUser.role,
       divId: newUser.role === 'Admin' || newUser.role === 'Project Manager' ? null : newUser.divId,
       status: 'Active',
@@ -730,7 +730,7 @@ export default function App() {
     setNewUser({ name: '', username: '', email: '', password: '', role: 'Divisi Acara', divId: 'DIV-01' });
     setShowEmailDropdown(false);
     setShowNewUserPassword(false);
-    showToast(`Akun ${createdUser.name} (@${createdUser.username}) berhasil dibuat.`);
+    showToast(`Akun ${createdUser.name} (${createdUser.email}) berhasil dibuat.`);
   };
 
   const toggleUserStatus = (uid) => {
@@ -3341,7 +3341,7 @@ export default function App() {
 
             <div>
               <label className="font-semibold text-slate-700 block mb-1.5">
-                {isUserPortalRoute ? 'Username Divisi / Project Manager' : 'Username Admin'}
+                {isUserPortalRoute ? 'Email / Username Divisi' : 'Username Admin'}
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
@@ -3352,7 +3352,7 @@ export default function App() {
                   type="text"
                   value={loginForm.username}
                   onChange={(e) => setLoginForm((prev) => ({ ...prev, username: e.target.value }))}
-                  placeholder={isUserPortalRoute ? 'Masukkan username divisi Anda' : 'Masukkan username admin'}
+                  placeholder={isUserPortalRoute ? 'Masukkan email atau username divisi Anda' : 'Masukkan username admin'}
                   className="w-full border border-slate-300 rounded-xl pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
                 />
               </div>
@@ -3394,7 +3394,7 @@ export default function App() {
               {isUserPortalRoute ? (
                 <>
                   <p className="font-semibold text-navy-900">Akses Portal Divisi & Project Manager</p>
-                  <p>Gunakan <strong>Username</strong> dan <strong>Password</strong> yang telah dibuat oleh Admin untuk mengakses ruang kerja divisi Anda.</p>
+                  <p>Gunakan <strong>Email</strong> (atau Username) dan <strong>Password</strong> yang telah dibuat oleh Admin untuk mengakses ruang kerja divisi Anda.</p>
                 </>
               ) : (
                 <>
@@ -3736,17 +3736,6 @@ export default function App() {
                 />
               </div>
               <div>
-                <label className="font-semibold text-slate-600 block mb-1">Username Login Divisi / User *</label>
-                <input
-                  required
-                  type="text"
-                  value={newUser.username}
-                  onChange={(e) => setNewUser((prev) => ({ ...prev, username: e.target.value.toLowerCase().replace(/\s+/g, '_') }))}
-                  placeholder="Contoh: acara, logistik, pm_rizky"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
-                />
-              </div>
-              <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="font-semibold text-slate-600">Email Login *</label>
                   <span className="text-[11px] text-slate-400">Pilih dari riwayat email atau ketik baru</span>
@@ -3832,7 +3821,7 @@ export default function App() {
                     type="button"
                     onClick={() => handleShareAccount(newUser)}
                     disabled={!newUser.email.trim()}
-                    title="Bagikan info login ke WhatsApp, TikTok, atau Email"
+                    title="Bagikan info login ke WhatsApp, Email, atau Salin Teks"
                     className="px-3 py-2 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 disabled:opacity-40 disabled:cursor-not-allowed text-teal-700 font-semibold inline-flex items-center gap-1.5 shrink-0"
                   >
                     <Icon name="share-2" className="w-3.5 h-3.5" /> Share
@@ -3914,7 +3903,7 @@ export default function App() {
                 <Icon name="x" className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 grid grid-cols-2 gap-2.5 text-xs font-semibold">
+            <div className="p-5 grid grid-cols-3 gap-2.5 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => handleShareViaChannel('whatsapp')}
@@ -3928,13 +3917,6 @@ export default function App() {
                 className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200"
               >
                 <Icon name="mail" className="w-4 h-4" /> Email
-              </button>
-              <button
-                type="button"
-                onClick={() => handleShareViaChannel('tiktok')}
-                className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white"
-              >
-                <Icon name="external-link" className="w-4 h-4" /> TikTok
               </button>
               <button
                 type="button"
