@@ -2466,7 +2466,7 @@ export default function App() {
                 <div>
                   <label className="text-[11px] font-semibold text-slate-600">Template Surat</label>
                   <select value={draftLetter.template} onChange={(e) => setDraftLetter({ ...draftLetter, template: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs">
-                    {['Surat Undangan', 'Surat Tugas', 'Surat Permohonan', 'Surat Pemberitahuan', 'Surat Keputusan', 'Surat Rekomendasi', 'Surat Keterangan', 'Surat Edaran', 'Surat Permohonan Narasumber', 'Surat Kerja Sama', 'Surat Ucapan Terima Kasih', 'Berita Acara'].map((t) => <option key={t}>{t}</option>)}
+                    {['Surat Undangan', 'Surat Tugas', 'Surat Permohonan', 'Surat Pengantar', 'Surat Pemberitahuan', 'Surat Keputusan', 'Surat Rekomendasi', 'Surat Keterangan', 'Surat Edaran', 'Surat Permohonan Narasumber', 'Surat Kerja Sama', 'Surat Ucapan Terima Kasih', 'Berita Acara'].map((t) => <option key={t}>{t}</option>)}
                   </select>
                 </div>
                 <div>
