@@ -351,7 +351,7 @@ export default function App() {
               <tr key={rIdx}>
                 <td className="pr-3 py-0.5 align-top whitespace-nowrap">{row.label}</td>
                 <td className="pr-2 py-0.5 align-top">:</td>
-                <td className="py-0.5 align-top">{row.value}</td>
+                <td className="py-0.5 align-top text-justify">{row.value}</td>
               </tr>
             ))}
           </tbody>
@@ -2506,7 +2506,7 @@ export default function App() {
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-slate-600">Isi Surat (Mendukung {'{nama_kegiatan}'}, {'{lokasi_kegiatan}'})</label>
-                <textarea rows="5" value={draftLetter.isi} onChange={(e) => setDraftLetter({ ...draftLetter, isi: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+                <textarea rows="5" value={draftLetter.isi} onChange={(e) => setDraftLetter({ ...draftLetter, isi: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono text-justify" />
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-slate-600">Kalimat Penutup</label>
@@ -2776,7 +2776,7 @@ export default function App() {
                 <div className="text-xs leading-relaxed whitespace-pre-line space-y-3">
                   <p>{resolveVariables(draftLetter.pembuka)}</p>
                   {renderLetterBody(resolveVariables(draftLetter.isi))}
-                  <p>{resolveVariables(draftLetter.penutup)}</p>
+                  <p className="text-justify">{resolveVariables(draftLetter.penutup)}</p>
                 </div>
 
                 <div className="pt-4 text-xs">
