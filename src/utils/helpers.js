@@ -17,7 +17,28 @@ export function usePersistedState(key, defaultValue) {
 
   const saveTimerRef = useRef(null);
   const pendingPushRef = useRef(false);
+  const isLocalWriteRef = useRef(false);
   const lastSerializedRef = useRef('');
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
+
+  const pushToServer = useCallback(
+    async (valueToSave) => {
+      try {
+        const res = await fetch('/api/state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: fullKey, value: valueToSave }),
+        });
+        if (res.ok) {
+          pendingPushRef.current = false;
+        }
+      } catch {
+        // Ignore network errors; localStorage still holds the latest data and pendingPushRef stays true
+      }
+    },
+    [fullKey]
+  );
 
   useEffect(() => {
     try {
@@ -33,10 +54,21 @@ export function usePersistedState(key, defaultValue) {
     } catch {
       // Ignore storage quota errors
     }
-  }, [fullKey, state]);
+
+    if (isLocalWriteRef.current) {
+      isLocalWriteRef.current = false;
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        pushToServer(state);
+      }, 350);
+    }
+  }, [fullKey, state, pushToServer]);
 
   const pullFromServer = useCallback(async () => {
-    if (pendingPushRef.current) return;
+    if (pendingPushRef.current) {
+      await pushToServer(latestStateRef.current);
+      return;
+    }
     try {
       const res = await fetch(`/api/state?key=${encodeURIComponent(fullKey)}`, {
         cache: 'no-store',
@@ -53,7 +85,7 @@ export function usePersistedState(key, defaultValue) {
     } catch {
       // Ignore network/offline errors; localStorage remains active
     }
-  }, [fullKey]);
+  }, [fullKey, pushToServer]);
 
   useEffect(() => {
     pullFromServer();
@@ -71,30 +103,11 @@ export function usePersistedState(key, defaultValue) {
     };
   }, [pullFromServer]);
 
-  const setPersistedState = useCallback(
-    (updater) => {
-      setState((prev) => {
-        const nextValue = typeof updater === 'function' ? updater(prev) : updater;
-        pendingPushRef.current = true;
-        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = setTimeout(async () => {
-          try {
-            await fetch('/api/state', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ key: fullKey, value: nextValue }),
-            });
-          } catch {
-            // Ignore network errors; localStorage still holds the latest data
-          } finally {
-            pendingPushRef.current = false;
-          }
-        }, 400);
-        return nextValue;
-      });
-    },
-    [fullKey]
-  );
+  const setPersistedState = useCallback((updater) => {
+    isLocalWriteRef.current = true;
+    pendingPushRef.current = true;
+    setState(updater);
+  }, []);
 
   useEffect(() => {
     const onStorage = (e) => {

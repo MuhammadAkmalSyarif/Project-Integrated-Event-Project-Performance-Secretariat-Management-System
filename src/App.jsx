@@ -1465,8 +1465,36 @@ export default function App() {
     }
     const reader = new FileReader();
     reader.onload = () => {
-      onLoaded(String(reader.result || ''));
-      if (successMessage) showToast(successMessage);
+      const rawDataUrl = String(reader.result || '');
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 600;
+        if (img.width <= maxDim && img.height <= maxDim && rawDataUrl.length < 180000) {
+          onLoaded(rawDataUrl);
+          if (successMessage) showToast(successMessage);
+          return;
+        }
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          onLoaded(rawDataUrl);
+          if (successMessage) showToast(successMessage);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const outType = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+        const compressed = outType === 'image/jpeg' ? canvas.toDataURL(outType, 0.85) : canvas.toDataURL(outType);
+        onLoaded(compressed.length < rawDataUrl.length ? compressed : rawDataUrl);
+        if (successMessage) showToast(successMessage);
+      };
+      img.onerror = () => {
+        onLoaded(rawDataUrl);
+        if (successMessage) showToast(successMessage);
+      };
+      img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
   };
@@ -2185,14 +2213,14 @@ export default function App() {
           )}
           <div className="flex-1 min-w-0">
             <h4
-              className={`font-bold leading-snug ${compact ? '' : 'tracking-wide'}`}
+              className="font-bold leading-snug tracking-wide"
               style={{ color: letterhead.accentColor, textAlign: orgAlign, fontSize: `${orgFontSize}px` }}
             >
               {letterhead.orgName}
             </h4>
             {letterhead.subName && (
               <p
-                className={`font-bold text-xs text-slate-700 ${compact ? '' : 'mt-0.5'}`}
+                className="font-bold text-xs text-slate-700 mt-0.5"
                 style={{ textAlign: subAlign }}
               >
                 {letterhead.subName}
@@ -2200,7 +2228,7 @@ export default function App() {
             )}
             {letterhead.address && (
               <p
-                className={`${compact ? 'text-[10px] mt-0.5' : 'text-[11px] mt-1'} text-slate-500`}
+                className="text-[11px] mt-1 text-slate-500"
                 style={{ textAlign: addressAlign }}
               >
                 {letterhead.address}
@@ -2395,6 +2423,18 @@ export default function App() {
                   </select>
                 </div>
               </div>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLetterTab('builder');
+                    showToast('Kop surat tersimpan & diterapkan ke Buat Surat & Preview.');
+                  }}
+                  className="w-full bg-navy-800 hover:bg-navy-900 text-white py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5"
+                >
+                  <Icon name="file-edit" className="w-3.5 h-3.5" /> Simpan & Terapkan ke Buat Surat
+                </button>
+              </div>
             </div>
 
             <div className="lg:col-span-7 bg-slate-200/70 rounded-xl p-6 flex justify-center">
@@ -2409,9 +2449,18 @@ export default function App() {
         {letterTab === 'builder' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5 bg-white rounded-xl p-5 border border-slate-200 shadow-sm space-y-3 no-print">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold text-navy-900 text-sm">Editor Surat & Variabel</h3>
-                <span className="text-[10px] bg-teal-50 text-teal-700 px-2 py-0.5 rounded font-semibold">Auto-Numbering Aktif</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setLetterTab('letterhead')}
+                    className="text-[10px] bg-slate-100 hover:bg-slate-200 text-navy-800 px-2 py-0.5 rounded font-semibold transition-colors"
+                  >
+                    Ubah Kop Surat
+                  </button>
+                  <span className="text-[10px] bg-teal-50 text-teal-700 px-2 py-0.5 rounded font-semibold">Auto-Numbering Aktif</span>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
