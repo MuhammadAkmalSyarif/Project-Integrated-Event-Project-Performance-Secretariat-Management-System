@@ -4,6 +4,58 @@ export const STORAGE_KEY = 'event360_state_v1';
 
 const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('event360_sync_v1') : null;
 
+export function useLocalState(key, defaultValue) {
+  const fullKey = `${STORAGE_KEY}_${key}`;
+  const [state, setState] = useState(() => {
+    try {
+      const saved = localStorage.getItem(fullKey);
+      return saved ? JSON.parse(saved) : defaultValue;
+    } catch {
+      return defaultValue;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const serialized = JSON.stringify(state);
+      const prev = localStorage.getItem(fullKey);
+      if (prev !== serialized) {
+        localStorage.setItem(fullKey, serialized);
+        if (syncChannel) {
+          syncChannel.postMessage({ key: fullKey, value: state });
+        }
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [fullKey, state]);
+
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === fullKey && e.newValue) {
+        try {
+          setState(JSON.parse(e.newValue));
+        } catch {
+          // Ignore parse errors
+        }
+      }
+    };
+    const onBroadcast = (e) => {
+      if (e.data?.key === fullKey) {
+        setState(e.data.value);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    if (syncChannel) syncChannel.addEventListener('message', onBroadcast);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      if (syncChannel) syncChannel.removeEventListener('message', onBroadcast);
+    };
+  }, [fullKey]);
+
+  return [state, setState];
+}
+
 export function usePersistedState(key, defaultValue) {
   const fullKey = `${STORAGE_KEY}_${key}`;
   const [state, setState] = useState(() => {
@@ -28,6 +80,7 @@ export function usePersistedState(key, defaultValue) {
         const res = await fetch('/api/state', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
           body: JSON.stringify({ key: fullKey, value: valueToSave }),
         });
         if (res.ok) {
@@ -60,20 +113,20 @@ export function usePersistedState(key, defaultValue) {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => {
         pushToServer(state);
-      }, 350);
+      }, 100);
     }
   }, [fullKey, state, pushToServer]);
 
   const pullFromServer = useCallback(async () => {
     if (pendingPushRef.current) {
       await pushToServer(latestStateRef.current);
-      return;
+      return latestStateRef.current;
     }
     try {
       const res = await fetch(`/api/state?key=${encodeURIComponent(fullKey)}`, {
         cache: 'no-store',
       });
-      if (!res.ok) return;
+      if (!res.ok) return latestStateRef.current;
       const data = await res.json();
       if (data?.found && data.value !== undefined) {
         const remoteSerialized = JSON.stringify(data.value);
@@ -81,10 +134,12 @@ export function usePersistedState(key, defaultValue) {
           lastSerializedRef.current = remoteSerialized;
           setState(data.value);
         }
+        return data.value;
       }
     } catch {
       // Ignore network/offline errors; localStorage remains active
     }
+    return latestStateRef.current;
   }, [fullKey, pushToServer]);
 
   useEffect(() => {
@@ -132,7 +187,7 @@ export function usePersistedState(key, defaultValue) {
     };
   }, [fullKey]);
 
-  return [state, setPersistedState];
+  return [state, setPersistedState, pullFromServer];
 }
 
 export const getAchievementRate = (actual, target, reverse = false) => {

@@ -16,6 +16,7 @@ import {
 } from './data/seedData.js';
 import {
   STORAGE_KEY,
+  useLocalState,
   usePersistedState,
   getAchievementRate,
   getCategory,
@@ -29,14 +30,15 @@ export default function App() {
   const loginMode = isUserPortalRoute ? 'user' : 'admin';
 
   const [activeMenu, setActiveMenu] = useState('dashboard');
-  const [authUser, setAuthUser] = usePersistedState(isUserPortalRoute ? 'authUser_portal' : 'authAdmin_portal', null);
-  const [currentRole, setCurrentRole] = usePersistedState(isUserPortalRoute ? 'role_user' : 'role_admin', isUserPortalRoute ? 'div_acara' : 'org_admin');
+  const [authUser, setAuthUser] = useLocalState(isUserPortalRoute ? 'authUser_portal' : 'authAdmin_portal', null);
+  const [currentRole, setCurrentRole] = useLocalState(isUserPortalRoute ? 'role_user' : 'role_admin', isUserPortalRoute ? 'div_acara' : 'org_admin');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [selectedEventId, setSelectedEventId] = usePersistedState('selectedEventId', 'EVT-2026-001');
 
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const [events, setEvents] = usePersistedState('events', INITIAL_EVENTS);
   const [divisions, setDivisions] = usePersistedState('divisions', INITIAL_DIVISIONS);
@@ -44,7 +46,7 @@ export default function App() {
   const [tasks, setTasks] = usePersistedState('tasks', INITIAL_TASKS);
   const [letters, setLetters] = usePersistedState('letters', INITIAL_LETTERS);
   const [risks, setRisks] = usePersistedState('risks', INITIAL_RISKS);
-  const [userAccounts, setUserAccounts] = usePersistedState('userAccounts', INITIAL_USER_ACCOUNTS);
+  const [userAccounts, setUserAccounts, refreshUserAccounts] = usePersistedState('userAccounts', INITIAL_USER_ACCOUNTS);
   const [budgets, setBudgets] = usePersistedState('budgets', INITIAL_BUDGETS);
   const [transactions, setTransactions] = usePersistedState('transactions_v2', INITIAL_TRANSACTIONS);
   const [evaluation, setEvaluation] = usePersistedState('evaluation', INITIAL_EVALUATION);
@@ -204,37 +206,36 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const inviteToken = params.get('invite');
     if (inviteToken) {
+      let invited = null;
       try {
         const jsonStr = decodeURIComponent(escape(atob(inviteToken)));
-        const invited = JSON.parse(jsonStr);
-        if (invited && (invited.email || invited.username)) {
-          setUserAccounts((prev) => {
-            const exists = prev.some(
-              (u) =>
-                u.id === invited.id ||
-                (invited.email && u.email && u.email.toLowerCase() === invited.email.toLowerCase()) ||
-                (invited.username && u.username && u.username.toLowerCase() === invited.username.toLowerCase())
-            );
-            if (exists) {
-              return prev.map((u) =>
-                u.id === invited.id ||
-                (invited.email && u.email && u.email.toLowerCase() === invited.email.toLowerCase()) ||
-                (invited.username && u.username && u.username.toLowerCase() === invited.username.toLowerCase())
-                  ? { ...u, ...invited }
-                  : u
-              );
-            }
-            return [invited, ...prev];
-          });
-          setLoginForm((prev) => ({ ...prev, username: invited.email || invited.username }));
-          showToast(`Akun ${invited.name || invited.email || invited.username} tersinkron. Silakan masukkan password untuk login.`);
-        }
+        invited = JSON.parse(jsonStr);
       } catch {
         // ignore invalid invite token
       }
       params.delete('invite');
       const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
       window.history.replaceState({}, '', cleanUrl);
+
+      if (invited && (invited.email || invited.username)) {
+        (async () => {
+          const latestAccounts = await refreshUserAccounts();
+          const baseList = Array.isArray(latestAccounts) ? latestAccounts : userAccounts;
+          const invEmail = (invited.email || '').trim().toLowerCase();
+          const invUser = (invited.username || '').trim().toLowerCase();
+          const exists = baseList.some(
+            (u) =>
+              u.id === invited.id ||
+              (invEmail && (u.email || '').trim().toLowerCase() === invEmail) ||
+              (invUser && (u.username || '').trim().toLowerCase() === invUser)
+          );
+          if (!exists) {
+            setUserAccounts([invited, ...baseList]);
+          }
+          setLoginForm((prev) => ({ ...prev, username: invited.email || invited.username }));
+          showToast(`Akun ${invited.name || invited.email || invited.username} siap. Silakan masukkan password untuk login.`);
+        })();
+      }
     }
   }, []);
 
@@ -380,7 +381,7 @@ export default function App() {
     return roleObj.perms.includes(menuId);
   };
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
     const uname = loginForm.username.trim().toLowerCase();
@@ -390,9 +391,22 @@ export default function App() {
       return;
     }
 
+    setIsLoggingIn(true);
+    let latestAccounts = userAccounts;
+    try {
+      const pulled = await refreshUserAccounts();
+      if (Array.isArray(pulled) && pulled.length > 0) {
+        latestAccounts = pulled;
+      }
+    } catch {
+      // Fallback to local userAccounts if network fails
+    } finally {
+      setIsLoggingIn(false);
+    }
+
     if (loginMode === 'admin') {
-      const adminAcc = userAccounts.find(
-        (u) => u.role === 'Admin' && (u.username || '').toLowerCase() === uname && u.password === pwd
+      const adminAcc = latestAccounts.find(
+        (u) => u.role === 'Admin' && (u.username || '').trim().toLowerCase() === uname && u.password === pwd
       );
       if ((uname === 'admin' && pwd === 'admin123') || adminAcc) {
         const logged = adminAcc || {
@@ -418,9 +432,9 @@ export default function App() {
       return;
     }
 
-    const found = userAccounts.find(
+    const found = latestAccounts.find(
       (u) =>
-        ((u.email || '').toLowerCase() === uname || (u.username || '').toLowerCase() === uname) &&
+        ((u.email || '').trim().toLowerCase() === uname || (u.username || '').trim().toLowerCase() === uname) &&
         u.password === pwd &&
         u.role !== 'Admin'
     );
@@ -2198,7 +2212,7 @@ export default function App() {
 
       return (
         <div
-          className={`${compact ? 'pb-3' : 'pb-4'} border-b-4 ${layoutClass}`}
+          className={`${compact ? 'pb-3' : 'pb-4'} border-b-4 print-break-avoid ${layoutClass}`}
           style={{ borderColor: letterhead.accentColor }}
         >
           {hasLogo && (
@@ -2737,8 +2751,8 @@ export default function App() {
               </div>
             </div>
 
-            <div className="lg:col-span-7 bg-slate-200/70 rounded-xl p-6 flex justify-center print-only print:bg-white print:p-0 print:block">
-              <div className="bg-white w-full max-w-[650px] p-10 shadow-lg rounded-sm font-serif-doc text-slate-800 space-y-5 print:shadow-none print:rounded-none print:max-w-none print:w-full print:p-0">
+            <div className="lg:col-span-7 bg-slate-200/70 rounded-xl p-4 sm:p-6 flex justify-center print-only print:bg-white print:p-0 print:block">
+              <div className="bg-white w-full max-w-[650px] p-6 sm:p-8 shadow-lg rounded-sm font-serif-doc text-slate-800 space-y-5 print:shadow-none print:rounded-none print:max-w-[650px] print:w-full print:mx-auto print:p-0">
                 {renderLetterheadBlock(true)}
 
                 <div className="flex justify-between items-start gap-4 text-xs">
@@ -2779,7 +2793,7 @@ export default function App() {
                   <p className="text-justify">{resolveVariables(draftLetter.penutup)}</p>
                 </div>
 
-                <div className="pt-4 text-xs">
+                <div className="pt-4 text-xs print-break-avoid">
                   {(draftLetter.tempatTanggalTtd || draftLetter.judulPanitiaTtd) && (
                     <div className="text-center space-y-0.5 mb-3">
                       {draftLetter.tempatTanggalTtd && (
@@ -2791,7 +2805,7 @@ export default function App() {
                     </div>
                   )}
 
-                  <div className="relative flex justify-center items-end gap-3 sm:gap-5">
+                  <div className="relative flex justify-center items-end gap-5">
                     {showLetterStamp && (
                       <img
                         src={letterStamp || '/stempel-panitia.jpg'}
@@ -2807,7 +2821,7 @@ export default function App() {
                         className="select-none cursor-move touch-none absolute left-1/2 top-1/2 object-contain z-10 mix-blend-multiply print:cursor-default"
                       />
                     )}
-                    <div className="text-center w-44 sm:w-48 relative z-[1]">
+                    <div className="text-center w-48 relative z-[1]">
                       <p className="min-h-[1rem]">{draftLetter.jabatanKiri || '\u00A0'}</p>
                       <div className="h-20 flex items-center justify-center my-1">
                         {letterSignatures.kiri ? (
@@ -2818,7 +2832,7 @@ export default function App() {
                       </div>
                       <p className="font-bold underline">{draftLetter.penandatanganKiri}</p>
                     </div>
-                    <div className="text-center w-44 sm:w-48 relative z-[1]">
+                    <div className="text-center w-48 relative z-[1]">
                       <p className="min-h-[1rem]">{draftLetter.jabatanKanan || '\u00A0'}</p>
                       <div className="h-20 flex items-center justify-center my-1">
                         {letterSignatures.kanan ? (
@@ -3004,7 +3018,16 @@ export default function App() {
                                 <Icon name="share-2" className="w-3 h-3" /> Share
                               </button>
                               <button onClick={() => setEditingUser({ ...u })} className="text-xs text-navy-700 hover:underline font-semibold">Edit</button>
-                              <button onClick={() => setUserAccounts((prev) => prev.filter((x) => x.id !== u.id))} className="text-xs text-red-500 hover:underline">Hapus</button>
+                              <button
+                                onClick={() => {
+                                  setUserAccounts((prev) => prev.filter((x) => x.id !== u.id));
+                                  setDivisions((prev) => prev.map((d) => (d.picUserId === u.id ? { ...d, picUserId: null } : d)));
+                                  showToast(`Akun ${u.name} berhasil dihapus.`, 'info');
+                                }}
+                                className="text-xs text-red-500 hover:underline"
+                              >
+                                Hapus
+                              </button>
                             </td>
                           )}
                         </tr>
@@ -3287,7 +3310,7 @@ export default function App() {
                   Filter Divisi: {rabAllFilterDiv === 'ALL' ? 'Semua Divisi' : divisions.find((d) => d.id === rabAllFilterDiv)?.name || rabAllFilterDiv} | Status: {rabAllFilterStatus === 'ALL' ? 'Semua Status' : rabAllFilterStatus}
                 </p>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-4">
                 <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
                   <p className="text-[11px] font-semibold uppercase text-slate-500">Total Pengajuan RAB (Seluruh Divisi)</p>
                   <p className="text-lg font-bold text-navy-900 font-mono mt-1">{formatIDR(allTotalRab)}</p>
@@ -3350,7 +3373,7 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto print:overflow-visible">
                   <table className="w-full text-sm text-left">
                     <thead className="bg-slate-50 text-xs uppercase text-slate-500 font-semibold">
                       <tr>
@@ -3841,7 +3864,7 @@ export default function App() {
                 <p className="text-2xl font-bold text-navy-900">{overallScore} <span className="text-xs font-normal text-slate-400">/ 100</span></p>
               </div>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
+            <div className="grid grid-cols-2 md:grid-cols-4 print:grid-cols-4 gap-4 text-xs">
               <div className="p-3 bg-slate-50 rounded-lg">
                 <p className="text-slate-500">Total Tasks Selesai</p>
                 <p className="text-base font-bold text-navy-900">{tasks.filter((t) => t.status === 'Completed').length} / {tasks.length}</p>
@@ -3875,7 +3898,7 @@ export default function App() {
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="font-semibold text-slate-600 block mb-1">Ringkasan Eksekutif</label>
                 <textarea rows="3" value={evaluation.summary} onChange={(e) => setEvaluation({ ...evaluation, summary: e.target.value })} className="w-full border border-slate-300 rounded-lg p-2.5" />
@@ -4175,10 +4198,11 @@ export default function App() {
 
         <button
           type="submit"
-          className="w-full bg-[#127b71] hover:bg-[#0f685f] text-white font-semibold py-2.5 px-4 rounded-lg text-sm shadow-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          disabled={isLoggingIn}
+          className="w-full bg-[#127b71] hover:bg-[#0f685f] disabled:opacity-60 text-white font-semibold py-2.5 px-4 rounded-lg text-sm shadow-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
           <Icon name="log-in" className="w-4 h-4" />
-          {isUserPortalRoute ? 'Masuk ke Portal Divisi' : 'Masuk sebagai Admin'}
+          {isLoggingIn ? 'Memeriksa akun...' : (isUserPortalRoute ? 'Masuk ke Portal Divisi' : 'Masuk sebagai Admin')}
         </button>
       </>
     );
