@@ -46,7 +46,7 @@ export default function App() {
   const [tasks, setTasks] = usePersistedState('tasks', INITIAL_TASKS);
   const [letters, setLetters] = usePersistedState('letters', INITIAL_LETTERS);
   const [risks, setRisks] = usePersistedState('risks', INITIAL_RISKS);
-  const [userAccounts, setUserAccounts, refreshUserAccounts] = usePersistedState('userAccounts', INITIAL_USER_ACCOUNTS);
+  const [userAccounts, setUserAccounts, refreshUserAccounts, userSyncErrorRef] = usePersistedState('userAccounts', INITIAL_USER_ACCOUNTS);
   const [budgets, setBudgets] = usePersistedState('budgets', INITIAL_BUDGETS);
   const [transactions, setTransactions] = usePersistedState('transactions_v2', INITIAL_TRANSACTIONS);
   const [evaluation, setEvaluation] = usePersistedState('evaluation', INITIAL_EVALUATION);
@@ -229,9 +229,16 @@ export default function App() {
               (invEmail && (u.email || '').trim().toLowerCase() === invEmail) ||
               (invUser && (u.username || '').trim().toLowerCase() === invUser)
           );
-          if (!exists) {
-            setUserAccounts([invited, ...baseList]);
-          }
+          const updatedList = exists
+            ? baseList.map((u) =>
+                u.id === invited.id ||
+                (invEmail && (u.email || '').trim().toLowerCase() === invEmail) ||
+                (invUser && (u.username || '').trim().toLowerCase() === invUser)
+                  ? { ...u, ...invited }
+                  : u
+              )
+            : [invited, ...baseList];
+          setUserAccounts(updatedList);
           setLoginForm((prev) => ({ ...prev, username: invited.email || invited.username }));
           showToast(`Akun ${invited.name || invited.email || invited.username} siap. Silakan masukkan password untuk login.`);
         })();
@@ -439,7 +446,16 @@ export default function App() {
         u.role !== 'Admin'
     );
     if (!found) {
-      setLoginError('Email/Username atau password salah, atau akun belum dibuat oleh Admin.');
+      if (userSyncErrorRef.current) {
+        const isQuota = String(userSyncErrorRef.current).toLowerCase().includes('quota') || String(userSyncErrorRef.current).includes('402');
+        setLoginError(
+          isQuota
+            ? 'Sinkronisasi server gagal karena kuota Neon Database habis (402). Gunakan Link Undangan (?invite=...) dari tombol Share Admin atau upgrade/reset kuota Neon.'
+            : 'Gagal menyinkronkan akun dari server. Coba lagi atau masuk menggunakan Link Undangan (?invite=...) dari Admin.'
+        );
+      } else {
+        setLoginError('Email/Username atau password salah, atau akun belum dibuat oleh Admin.');
+      }
       return;
     }
     if (found.status !== 'Active') {

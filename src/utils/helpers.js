@@ -72,6 +72,7 @@ export function usePersistedState(key, defaultValue) {
   const isLocalWriteRef = useRef(false);
   const lastSerializedRef = useRef('');
   const latestStateRef = useRef(state);
+  const lastSyncErrorRef = useRef(null);
   latestStateRef.current = state;
 
   const pushToServer = useCallback(
@@ -85,9 +86,13 @@ export function usePersistedState(key, defaultValue) {
         });
         if (res.ok) {
           pendingPushRef.current = false;
+          lastSyncErrorRef.current = null;
+        } else {
+          const errData = await res.json().catch(() => ({}));
+          lastSyncErrorRef.current = errData?.error || `HTTP ${res.status}`;
         }
-      } catch {
-        // Ignore network errors; localStorage still holds the latest data and pendingPushRef stays true
+      } catch (err) {
+        lastSyncErrorRef.current = err?.message || 'Network error';
       }
     },
     [fullKey]
@@ -113,7 +118,7 @@ export function usePersistedState(key, defaultValue) {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => {
         pushToServer(state);
-      }, 100);
+      }, 250);
     }
   }, [fullKey, state, pushToServer]);
 
@@ -126,7 +131,12 @@ export function usePersistedState(key, defaultValue) {
       const res = await fetch(`/api/state?key=${encodeURIComponent(fullKey)}`, {
         cache: 'no-store',
       });
-      if (!res.ok) return latestStateRef.current;
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        lastSyncErrorRef.current = errData?.error || `HTTP ${res.status}`;
+        return latestStateRef.current;
+      }
+      lastSyncErrorRef.current = null;
       const data = await res.json();
       if (data?.found && data.value !== undefined) {
         const remoteSerialized = JSON.stringify(data.value);
@@ -136,24 +146,15 @@ export function usePersistedState(key, defaultValue) {
         }
         return data.value;
       }
-    } catch {
-      // Ignore network/offline errors; localStorage remains active
+    } catch (err) {
+      lastSyncErrorRef.current = err?.message || 'Network error';
     }
     return latestStateRef.current;
   }, [fullKey, pushToServer]);
 
   useEffect(() => {
     pullFromServer();
-    const intervalId = setInterval(pullFromServer, 20000);
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        pullFromServer();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', onVisibility);
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
   }, [pullFromServer]);
@@ -187,7 +188,7 @@ export function usePersistedState(key, defaultValue) {
     };
   }, [fullKey]);
 
-  return [state, setPersistedState, pullFromServer];
+  return [state, setPersistedState, pullFromServer, lastSyncErrorRef];
 }
 
 export const getAchievementRate = (actual, target, reverse = false) => {

@@ -8,30 +8,36 @@ export default async function handler(req, res) {
   const sql = neon(process.env.DATABASE_URL);
 
   try {
-    await sql`
-      CREATE TABLE IF NOT EXISTS app_state (
-        key TEXT PRIMARY KEY,
-        value JSONB NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `;
-
     if (req.method === 'GET') {
       const key = typeof req.query?.key === 'string' ? req.query.key : '';
       if (!key) {
         return res.status(400).json({ error: 'key is required' });
       }
 
-      const rows = await sql`SELECT value, updated_at FROM app_state WHERE key = ${key}`;
-      if (rows.length === 0) {
-        return res.status(200).json({ found: false });
-      }
+      try {
+        const rows = await sql`SELECT value, updated_at FROM app_state WHERE key = ${key}`;
+        if (rows.length === 0) {
+          return res.status(200).json({ found: false });
+        }
 
-      return res.status(200).json({
-        found: true,
-        value: rows[0].value,
-        updatedAt: rows[0].updated_at,
-      });
+        return res.status(200).json({
+          found: true,
+          value: rows[0].value,
+          updatedAt: rows[0].updated_at,
+        });
+      } catch (queryErr) {
+        if (queryErr?.code === '42P01') {
+          await sql`
+            CREATE TABLE IF NOT EXISTS app_state (
+              key TEXT PRIMARY KEY,
+              value JSONB NOT NULL,
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+          `;
+          return res.status(200).json({ found: false });
+        }
+        throw queryErr;
+      }
     }
 
     if (req.method === 'POST') {
@@ -42,12 +48,32 @@ export default async function handler(req, res) {
       }
 
       const jsonValue = JSON.stringify(value);
-      await sql`
-        INSERT INTO app_state (key, value, updated_at)
-        VALUES (${key}, ${jsonValue}::jsonb, NOW())
-        ON CONFLICT (key)
-        DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-      `;
+      try {
+        await sql`
+          INSERT INTO app_state (key, value, updated_at)
+          VALUES (${key}, ${jsonValue}::jsonb, NOW())
+          ON CONFLICT (key)
+          DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+        `;
+      } catch (queryErr) {
+        if (queryErr?.code === '42P01') {
+          await sql`
+            CREATE TABLE IF NOT EXISTS app_state (
+              key TEXT PRIMARY KEY,
+              value JSONB NOT NULL,
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+          `;
+          await sql`
+            INSERT INTO app_state (key, value, updated_at)
+            VALUES (${key}, ${jsonValue}::jsonb, NOW())
+            ON CONFLICT (key)
+            DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+          `;
+        } else {
+          throw queryErr;
+        }
+      }
 
       return res.status(200).json({ ok: true });
     }
