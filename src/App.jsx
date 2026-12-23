@@ -139,6 +139,7 @@ export default function App() {
     logo: '',
     logoPosition: 'left',
     logoSize: 64,
+    orgFontSize: 16,
     orgAlign: 'center',
     subAlign: 'center',
     addressAlign: 'center',
@@ -356,7 +357,7 @@ export default function App() {
           </tbody>
         </table>
       ) : (
-        <p key={idx} className="whitespace-pre-line">{block.content}</p>
+        <p key={idx} className="whitespace-pre-line text-justify">{block.content}</p>
       )
     );
   };
@@ -2123,6 +2124,7 @@ export default function App() {
     const contactAlign = letterhead.contactAlign || defaultAlign;
     const logoPosition = letterhead.logoPosition || 'left';
     const logoSize = letterhead.logoSize ?? 64;
+    const orgFontSize = letterhead.orgFontSize ?? 16;
     const hasLogo = Boolean(letterhead.logo);
 
     const alignmentOptions = [
@@ -2183,8 +2185,8 @@ export default function App() {
           )}
           <div className="flex-1 min-w-0">
             <h4
-              className={`font-bold text-base ${compact ? '' : 'tracking-wide'}`}
-              style={{ color: letterhead.accentColor, textAlign: orgAlign }}
+              className={`font-bold leading-snug ${compact ? '' : 'tracking-wide'}`}
+              style={{ color: letterhead.accentColor, textAlign: orgAlign, fontSize: `${orgFontSize}px` }}
             >
               {letterhead.orgName}
             </h4>
@@ -2327,7 +2329,20 @@ export default function App() {
                   <label className="text-xs font-semibold text-slate-600">Nama Organisasi</label>
                   {renderAlignControl('orgAlign', orgAlign)}
                 </div>
-                <input value={letterhead.orgName} onChange={(e) => setLetterhead({ ...letterhead, orgName: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+                <input value={letterhead.orgName} onChange={(e) => setLetterhead((prev) => ({ ...prev, orgName: e.target.value }))} className="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+                <div className="mt-1.5 flex items-center gap-2.5">
+                  <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+                    Ukuran Font: <span className="font-mono font-semibold text-navy-900">{orgFontSize}px</span>
+                  </span>
+                  <input
+                    type="range"
+                    min="10"
+                    max="28"
+                    value={orgFontSize}
+                    onChange={(e) => setLetterhead((prev) => ({ ...prev, orgFontSize: Number(e.target.value) }))}
+                    className="flex-1 accent-teal-600"
+                  />
+                </div>
               </div>
               <div>
                 <div className="flex items-center justify-between">
