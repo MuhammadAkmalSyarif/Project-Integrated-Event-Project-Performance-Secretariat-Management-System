@@ -56,7 +56,8 @@ export function useLocalState(key, defaultValue) {
   return [state, setState];
 }
 
-export function usePersistedState(key, defaultValue) {
+export function usePersistedState(key, defaultValue, options = {}) {
+  const { syncOnFocus = false, pollIntervalMs = 0 } = options;
   const fullKey = `${STORAGE_KEY}_${key}`;
   const [state, setState] = useState(() => {
     try {
@@ -154,10 +155,36 @@ export function usePersistedState(key, defaultValue) {
 
   useEffect(() => {
     pullFromServer();
+
+    const handleFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        pullFromServer();
+      }
+    };
+
+    if (syncOnFocus) {
+      window.addEventListener('focus', handleFocusOrVisible);
+      document.addEventListener('visibilitychange', handleFocusOrVisible);
+    }
+
+    let pollId = null;
+    if (pollIntervalMs > 0) {
+      pollId = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          pullFromServer();
+        }
+      }, pollIntervalMs);
+    }
+
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (syncOnFocus) {
+        window.removeEventListener('focus', handleFocusOrVisible);
+        document.removeEventListener('visibilitychange', handleFocusOrVisible);
+      }
+      if (pollId) clearInterval(pollId);
     };
-  }, [pullFromServer]);
+  }, [pullFromServer, syncOnFocus, pollIntervalMs]);
 
   const setPersistedState = useCallback((updater) => {
     isLocalWriteRef.current = true;

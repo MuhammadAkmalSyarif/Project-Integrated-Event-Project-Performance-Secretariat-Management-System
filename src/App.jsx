@@ -33,14 +33,14 @@ export default function App() {
   const [authUser, setAuthUser] = useLocalState(isUserPortalRoute ? 'authUser_portal' : 'authAdmin_portal', null);
   const [currentRole, setCurrentRole] = useLocalState(isUserPortalRoute ? 'role_user' : 'role_admin', isUserPortalRoute ? 'div_acara' : 'org_admin');
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [selectedEventId, setSelectedEventId] = usePersistedState('selectedEventId', 'EVT-2026-001');
+  const [selectedEventId, setSelectedEventId, refreshSelectedEventId] = usePersistedState('selectedEventId', 'EVT-2026-001', { syncOnFocus: true, pollIntervalMs: 15000 });
 
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const [events, setEvents] = usePersistedState('events', INITIAL_EVENTS);
+  const [events, setEvents, refreshEvents] = usePersistedState('events', INITIAL_EVENTS, { syncOnFocus: true, pollIntervalMs: 15000 });
   const [divisions, setDivisions] = usePersistedState('divisions', INITIAL_DIVISIONS);
   const [kpis, setKpis] = usePersistedState('kpis', INITIAL_KPIS);
   const [tasks, setTasks] = usePersistedState('tasks', INITIAL_TASKS);
@@ -181,7 +181,7 @@ export default function App() {
     rotation: 0,
   });
 
-  const activeEvent = useMemo(() => events.find((e) => e.id === selectedEventId) || events[0], [events, selectedEventId]);
+  const activeEvent = useMemo(() => events.find((e) => e.id === selectedEventId) || events[0] || INITIAL_EVENTS[0], [events, selectedEventId]);
   const roleObj = useMemo(() => {
     if (authUser) {
       if (authUser.role === 'Admin') return ROLES[0];
@@ -200,6 +200,14 @@ export default function App() {
   }, [authUser, currentRole]);
   const isGlobalRole = roleObj.id === 'org_admin' || roleObj.id === 'pm';
   const scopedDivId = isGlobalRole ? null : roleObj.divId;
+
+  useEffect(() => {
+    if (isAdminPortalRoute && isGlobalRole && authUser && events.length > 0) {
+      if (!events.some((e) => e.id === selectedEventId)) {
+        setSelectedEventId(events[0].id);
+      }
+    }
+  }, [isAdminPortalRoute, isGlobalRole, authUser, events, selectedEventId, setSelectedEventId]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -401,7 +409,11 @@ export default function App() {
     setIsLoggingIn(true);
     let latestAccounts = userAccounts;
     try {
-      const pulled = await refreshUserAccounts();
+      const [pulled] = await Promise.all([
+        refreshUserAccounts(),
+        refreshEvents(),
+        refreshSelectedEventId(),
+      ]);
       if (Array.isArray(pulled) && pulled.length > 0) {
         latestAccounts = pulled;
       }
@@ -4482,13 +4494,23 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0">
         <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 shrink-0 no-print">
           <div className="flex items-center gap-3 min-w-0">
-            <select
-              value={selectedEventId}
-              onChange={(e) => setSelectedEventId(e.target.value)}
-              className="text-sm font-bold text-navy-900 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 focus:outline-none max-w-xs sm:max-w-md truncate"
-            >
-              {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.name}</option>)}
-            </select>
+            {isAdminPortalRoute && isGlobalRole ? (
+              <select
+                value={activeEvent?.id || ''}
+                onChange={(e) => setSelectedEventId(e.target.value)}
+                className="text-sm font-bold text-navy-900 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 focus:outline-none max-w-xs sm:max-w-md truncate"
+              >
+                {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.name}</option>)}
+              </select>
+            ) : (
+              <div
+                title="Event aktif ditentukan oleh Admin"
+                className="flex items-center gap-2 text-sm font-bold text-navy-900 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 max-w-xs sm:max-w-md"
+              >
+                <Icon name="calendar" className="w-4 h-4 text-teal-600 shrink-0" />
+                <span className="truncate">{activeEvent?.name || '-'}</span>
+              </div>
+            )}
             <span className={`hidden md:inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${roleObj.badge}`}>
               {roleObj.name}
             </span>
