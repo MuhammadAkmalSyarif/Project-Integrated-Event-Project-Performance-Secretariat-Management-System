@@ -2467,8 +2467,8 @@ export default function App() {
               </div>
             </div>
 
-            <div className="lg:col-span-7 bg-slate-200/70 rounded-xl p-6 flex justify-center">
-              <div className="bg-white w-full max-w-[620px] p-8 shadow-md rounded-sm font-serif-doc">
+            <div className="lg:col-span-7 bg-slate-200/70 rounded-xl p-4 sm:p-6 flex justify-center">
+              <div className="bg-white w-full max-w-[620px] p-6 sm:p-8 shadow-md rounded-sm font-serif-doc">
                 {renderLetterheadBlock(false)}
                 <p className="text-xs text-slate-400 mt-6 italic text-center">Live Preview Kop Surat Resmi (Konsisten untuk Cetak & PDF)</p>
               </div>
@@ -2768,8 +2768,8 @@ export default function App() {
             </div>
 
             <div className="lg:col-span-7 bg-slate-200/70 rounded-xl p-4 sm:p-6 flex justify-center print-only print:bg-white print:p-0 print:block">
-              <div className="bg-white w-full max-w-[650px] p-6 sm:p-8 shadow-lg rounded-sm font-serif-doc text-slate-800 space-y-5 print:shadow-none print:rounded-none print:max-w-[650px] print:w-full print:mx-auto print:p-0">
-                {renderLetterheadBlock(true)}
+              <div className="bg-white w-full max-w-[620px] p-6 sm:p-8 shadow-lg rounded-sm font-serif-doc text-slate-800 space-y-5 print:shadow-none print:rounded-none print:max-w-[556px] print:w-full print:mx-auto print:p-0">
+                {renderLetterheadBlock(false)}
 
                 <div className="flex justify-between items-start gap-4 text-xs">
                   <table className="text-xs border-collapse">
