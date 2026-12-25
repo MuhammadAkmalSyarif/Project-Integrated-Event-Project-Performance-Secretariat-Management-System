@@ -200,6 +200,7 @@ export default function App() {
     return ROLES.find((r) => r.id === currentRole) || ROLES[0];
   }, [authUser, currentRole]);
   const isGlobalRole = roleObj.id === 'org_admin' || roleObj.id === 'pm';
+  const isPM = roleObj.id === 'pm';
   const scopedDivId = isGlobalRole ? null : roleObj.divId;
 
   useEffect(() => {
@@ -1817,7 +1818,7 @@ export default function App() {
               <p className="text-xs text-slate-500">Skor otomatis dari KPI Achievement (40%), Timeline (20%), Task (20%), Quality (10%), Collaboration (10%)</p>
             </div>
             <button onClick={() => setActiveMenu('kpi')} className="text-xs bg-navy-50 text-navy-800 hover:bg-navy-100 px-3 py-1.5 rounded-lg font-semibold">
-              Kelola Realisasi KPI
+              {isPM ? 'Lihat Detail KPI' : 'Kelola Realisasi KPI'}
             </button>
           </div>
           <div className="overflow-x-auto">
@@ -2198,9 +2199,11 @@ export default function App() {
             >
               <Icon name="file-spreadsheet" className="w-3.5 h-3.5 text-teal-600" /> Export CSV
             </button>
-            <button onClick={() => setShowTaskModal(true)} className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-              <Icon name="plus" className="w-3.5 h-3.5" /> Tambah Task
-            </button>
+            {!isPM && (
+              <button onClick={() => setShowTaskModal(true)} className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                <Icon name="plus" className="w-3.5 h-3.5" /> Tambah Task
+              </button>
+            )}
           </div>
         </div>
 
@@ -2210,12 +2213,12 @@ export default function App() {
               <div className="grid grid-cols-12 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase">
                 <div className="col-span-4 px-4 py-3 border-r border-slate-200">Task & Divisi</div>
                 <div className="col-span-2 px-3 py-3 border-r border-slate-200">Jadwal</div>
-                <div className="col-span-5 px-3 py-3 flex justify-between items-center border-r border-slate-200">
+                <div className={`${isPM ? 'col-span-6' : 'col-span-5 border-r border-slate-200'} px-3 py-3 flex justify-between items-center`}>
                   <span>{minDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: '2-digit' })}</span>
                   <span>Gantt Timeline ({totalDays} Hari)</span>
                   <span>{maxDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: '2-digit' })}</span>
                 </div>
-                <div className="col-span-1 px-3 py-3 text-right">Aksi</div>
+                {!isPM && <div className="col-span-1 px-3 py-3 text-right">Aksi</div>}
               </div>
 
               <div className="divide-y divide-slate-100">
@@ -2239,10 +2242,10 @@ export default function App() {
                         <p className="text-[11px] text-slate-500">{div?.name} • {t.pic} • <span className="font-semibold">{t.status}</span></p>
                       </div>
                       <div className="col-span-2 px-3 py-2 border-r border-slate-100 space-y-1">
-                        <input type="date" value={t.start} onChange={(e) => updateTaskField(t.id, 'start', e.target.value)} className="w-full text-[10px] border border-slate-200 rounded px-1.5 py-0.5" />
-                        <input type="date" value={t.due} onChange={(e) => updateTaskField(t.id, 'due', e.target.value)} className="w-full text-[10px] border border-slate-200 rounded px-1.5 py-0.5" />
+                        <input type="date" disabled={isPM} value={t.start} onChange={(e) => updateTaskField(t.id, 'start', e.target.value)} className="w-full text-[10px] border border-slate-200 rounded px-1.5 py-0.5 disabled:bg-slate-100 disabled:text-slate-500" />
+                        <input type="date" disabled={isPM} value={t.due} onChange={(e) => updateTaskField(t.id, 'due', e.target.value)} className="w-full text-[10px] border border-slate-200 rounded px-1.5 py-0.5 disabled:bg-slate-100 disabled:text-slate-500" />
                       </div>
-                      <div className="col-span-5 px-4 py-3 border-r border-slate-100">
+                      <div className={`${isPM ? 'col-span-6' : 'col-span-5 border-r border-slate-100'} px-4 py-3`}>
                         <div className="relative h-7 bg-slate-200/70 border border-slate-300/80 rounded-full overflow-hidden">
                           {showTodayLine && (
                             <div
@@ -2266,24 +2269,26 @@ export default function App() {
                           )}
                         </div>
                       </div>
-                      <div className="col-span-1 px-2 py-3 flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setEditingTask({ ...t })}
-                          title="Edit Task"
-                          className="p-1.5 rounded-lg text-navy-700 hover:bg-slate-100 text-xs font-semibold"
-                        >
-                          <Icon name="pencil" className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTask(t.id)}
-                          title="Hapus Task"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
-                        >
-                          <Icon name="trash-2" className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      {!isPM && (
+                        <div className="col-span-1 px-2 py-3 flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingTask({ ...t })}
+                            title="Edit Task"
+                            className="p-1.5 rounded-lg text-navy-700 hover:bg-slate-100 text-xs font-semibold"
+                          >
+                            <Icon name="pencil" className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTask(t.id)}
+                            title="Hapus Task"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                          >
+                            <Icon name="trash-2" className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -2300,7 +2305,7 @@ export default function App() {
 
   const renderScoringView = () => {
     const visibleScores = scopedDivId ? divisionScores.filter((d) => d.id === scopedDivId) : divisionScores;
-    const canEditScore = ['org_admin', 'pm'].includes(currentRole);
+    const canEditScore = roleObj.id === 'org_admin';
 
     return (
       <div className="space-y-5">
@@ -2395,9 +2400,11 @@ export default function App() {
               {scopedDivId ? `Menampilkan tugas khusus ${roleObj.name}.` : 'Ubah status atau progres tugas secara langsung untuk memantau progres divisi.'}
             </p>
           </div>
-          <button onClick={() => setShowTaskModal(true)} className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-            <Icon name="plus" className="w-3.5 h-3.5" /> Tambah Task Baru
-          </button>
+          {!isPM && (
+            <button onClick={() => setShowTaskModal(true)} className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+              <Icon name="plus" className="w-3.5 h-3.5" /> Tambah Task Baru
+            </button>
+          )}
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
           {cols.map((col) => {
@@ -2416,12 +2423,16 @@ export default function App() {
                         <span className="text-[10px] font-mono text-slate-400">{t.id}</span>
                         <div className="flex items-center gap-1">
                           <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${t.priority === 'Critical' ? 'bg-red-100 text-red-700' : t.priority === 'High' ? 'bg-orange-100 text-orange-700' : 'bg-slate-100 text-slate-600'}`}>{t.priority}</span>
-                          <button type="button" onClick={() => setEditingTask({ ...t })} title="Edit Task" className="text-slate-400 hover:text-navy-800 p-0.5">
-                            <Icon name="pencil" className="w-3 h-3" />
-                          </button>
-                          <button type="button" onClick={() => handleDeleteTask(t.id)} title="Hapus Task" className="text-slate-300 hover:text-red-500 p-0.5">
-                            <Icon name="trash-2" className="w-3 h-3" />
-                          </button>
+                          {!isPM && (
+                            <>
+                              <button type="button" onClick={() => setEditingTask({ ...t })} title="Edit Task" className="text-slate-400 hover:text-navy-800 p-0.5">
+                                <Icon name="pencil" className="w-3 h-3" />
+                              </button>
+                              <button type="button" onClick={() => handleDeleteTask(t.id)} title="Hapus Task" className="text-slate-300 hover:text-red-500 p-0.5">
+                                <Icon name="trash-2" className="w-3 h-3" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                       <p className="text-xs font-semibold text-navy-900 leading-snug">{t.title}</p>
@@ -2430,14 +2441,15 @@ export default function App() {
                         <div className="flex justify-between text-[10px] text-slate-500 mb-0.5">
                           <span>Progress</span><span>{t.progress}%</span>
                         </div>
-                        <input type="range" min="0" max="100" value={t.progress} onChange={(e) => updateTaskField(t.id, 'progress', e.target.value)} className="w-full accent-teal-600 h-1.5 cursor-pointer" />
+                        <input type="range" min="0" max="100" disabled={isPM} value={t.progress} onChange={(e) => updateTaskField(t.id, 'progress', e.target.value)} className={`w-full accent-teal-600 h-1.5 ${isPM ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`} />
                       </div>
                       <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                         <span className="text-[10px] text-slate-400">Due {t.due}</span>
                         <select
                           value={t.status}
+                          disabled={isPM}
                           onChange={(e) => updateTaskStatus(t.id, e.target.value)}
-                          className="text-[10px] border border-slate-200 rounded px-1.5 py-0.5 bg-slate-50 font-medium"
+                          className="text-[10px] border border-slate-200 rounded px-1.5 py-0.5 bg-slate-50 font-medium disabled:opacity-75 disabled:cursor-not-allowed"
                         >
                           {cols.map((c) => <option key={c} value={c}>{c}</option>)}
                         </select>
@@ -3517,9 +3529,11 @@ export default function App() {
                 <h3 className="font-bold text-navy-900 text-sm">Pengajuan & Penggunaan RAB Divisi</h3>
                 <p className="text-xs text-slate-500">Ajukan RAB baru atau catat penggunaan dana dari RAB yang telah di-approve.</p>
               </div>
-              <button onClick={() => setShowRabModal(true)} className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-                <Icon name="plus" className="w-3.5 h-3.5" /> Ajukan RAB
-              </button>
+              {!isPM && (
+                <button onClick={() => setShowRabModal(true)} className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                  <Icon name="plus" className="w-3.5 h-3.5" /> Ajukan RAB
+                </button>
+              )}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
@@ -3531,7 +3545,7 @@ export default function App() {
                     <th className="px-5 py-3 text-right">Terpakai</th>
                     <th className="px-5 py-3 text-right">Sisa</th>
                     <th className="px-5 py-3">Status</th>
-                    <th className="px-5 py-3 text-right">Aksi</th>
+                    {!isPM && <th className="px-5 py-3 text-right">Aksi</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -3553,31 +3567,33 @@ export default function App() {
                             {b.status}
                           </span>
                         </td>
-                        <td className="px-5 py-3 text-right">
-                          <div className="inline-flex items-center justify-end gap-2.5">
-                            {b.status === 'Approved' ? (
-                              <button onClick={() => handleOpenUseFund(b)} className="px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-900 text-white text-[11px] font-semibold">
-                                Gunakan Dana
+                        {!isPM && (
+                          <td className="px-5 py-3 text-right">
+                            <div className="inline-flex items-center justify-end gap-2.5">
+                              {b.status === 'Approved' ? (
+                                <button onClick={() => handleOpenUseFund(b)} className="px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-900 text-white text-[11px] font-semibold">
+                                  Gunakan Dana
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">{b.status === 'Rejected' ? 'Ditolak' : 'Menunggu'}</span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setEditingRab({ ...b })}
+                                className="text-xs text-navy-700 hover:underline font-semibold"
+                              >
+                                Edit
                               </button>
-                            ) : (
-                              <span className="text-[11px] text-slate-400">{b.status === 'Rejected' ? 'Ditolak' : 'Menunggu'}</span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setEditingRab({ ...b })}
-                              className="text-xs text-navy-700 hover:underline font-semibold"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteRab(b.id)}
-                              className="text-xs text-red-500 hover:underline"
-                            >
-                              Hapus
-                            </button>
-                          </div>
-                        </td>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteRab(b.id)}
+                                className="text-xs text-red-500 hover:underline"
+                              >
+                                Hapus
+                              </button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -3912,9 +3928,11 @@ export default function App() {
                 <option key={d.id} value={d.id}>{d.name}</option>
               ))}
             </select>
-            <button onClick={() => setShowKpiModal(true)} className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-              <Icon name="plus" className="w-3.5 h-3.5" /> Tambah KPI & Job Desk
-            </button>
+            {!isPM && (
+              <button onClick={() => setShowKpiModal(true)} className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                <Icon name="plus" className="w-3.5 h-3.5" /> Tambah KPI & Job Desk
+              </button>
+            )}
           </div>
         </div>
 
@@ -3930,7 +3948,7 @@ export default function App() {
                   <th className="px-4 py-3 text-right">Realisasi</th>
                   <th className="px-4 py-3 text-right">Capaian</th>
                   <th className="px-4 py-3">Jadwal</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
+                  {!isPM && <th className="px-4 py-3 text-right">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 align-top">
@@ -3941,32 +3959,35 @@ export default function App() {
                       <td className="px-4 py-3 space-y-1.5 min-w-[165px]">
                         <select
                           value={k.divId}
-                          disabled={!!scopedDivId}
+                          disabled={!!scopedDivId || isPM}
                           onChange={(e) => updateKpiField(k.id, 'divId', e.target.value)}
-                          className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded px-2 py-1 disabled:bg-slate-100"
+                          className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded px-2 py-1 disabled:bg-slate-100 disabled:text-slate-500"
                         >
                           {divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                         </select>
                         <input
                           type="text"
+                          disabled={isPM}
                           value={k.pic ?? ''}
                           onChange={(e) => updateKpiField(k.id, 'pic', e.target.value)}
-                          className="w-full text-xs border border-slate-200 rounded px-2 py-1 text-slate-700"
+                          className="w-full text-xs border border-slate-200 rounded px-2 py-1 text-slate-700 disabled:bg-slate-100 disabled:text-slate-500"
                           placeholder="Nama PIC"
                         />
                       </td>
                       <td className="px-4 py-3 space-y-1.5 min-w-[220px]">
                         <input
                           type="text"
+                          disabled={isPM}
                           value={k.name ?? ''}
                           onChange={(e) => updateKpiField(k.id, 'name', e.target.value)}
-                          className="w-full text-xs font-bold text-navy-900 border border-slate-200 rounded px-2 py-1"
+                          className="w-full text-xs font-bold text-navy-900 border border-slate-200 rounded px-2 py-1 disabled:bg-slate-100 disabled:text-slate-700"
                         />
                         <input
                           type="text"
+                          disabled={isPM}
                           value={k.jobDesk || ''}
                           onChange={(e) => updateKpiField(k.id, 'jobDesk', e.target.value)}
-                          className="w-full text-[11px] text-slate-600 border border-slate-200 rounded px-2 py-1"
+                          className="w-full text-[11px] text-slate-600 border border-slate-200 rounded px-2 py-1 disabled:bg-slate-100 disabled:text-slate-500"
                           placeholder="Job desk utama"
                         />
                       </td>
@@ -4027,50 +4048,55 @@ export default function App() {
 
                           return (
                             <div key={c.id} className="group flex items-center justify-between gap-1.5 text-xs">
-                              <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                              <label className={`flex items-center gap-2 ${isPM ? 'cursor-default' : 'cursor-pointer'} flex-1 min-w-0`}>
                                 <input
                                   type="checkbox"
+                                  disabled={isPM}
                                   checked={!!c.done}
                                   onChange={() => toggleKpiChecklist(k.id, c.id)}
-                                  className="rounded text-teal-600 focus:ring-teal-500 shrink-0"
+                                  className="rounded text-teal-600 focus:ring-teal-500 shrink-0 disabled:opacity-60"
                                 />
                                 <span className={`${c.done ? 'line-through text-slate-400' : 'text-slate-700'} break-words`}>
                                   {c.text}
                                 </span>
                               </label>
-                              <div className="flex items-center gap-0.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingChecklist({ kpiId: k.id, checkId: c.id, text: c.text })}
-                                  title="Edit item checklist"
-                                  className="text-slate-400 hover:text-navy-800 hover:bg-slate-100 p-1 rounded"
-                                >
-                                  <Icon name="pencil" className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => deleteKpiChecklistItem(k.id, c.id)}
-                                  title="Hapus item checklist"
-                                  className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1 rounded"
-                                >
-                                  <Icon name="trash-2" className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
+                              {!isPM && (
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingChecklist({ kpiId: k.id, checkId: c.id, text: c.text })}
+                                    title="Edit item checklist"
+                                    className="text-slate-400 hover:text-navy-800 hover:bg-slate-100 p-1 rounded"
+                                  >
+                                    <Icon name="pencil" className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteKpiChecklistItem(k.id, c.id)}
+                                    title="Hapus item checklist"
+                                    className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1 rounded"
+                                  >
+                                    <Icon name="trash-2" className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           );
                         })}
-                        <input
-                          type="text"
-                          placeholder="+ Tambah item & Enter"
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              addKpiChecklistItem(k.id, e.currentTarget.value);
-                              e.currentTarget.value = '';
-                            }
-                          }}
-                          className="w-full text-[11px] border border-dashed border-slate-300 rounded px-2 py-1 text-slate-600 focus:outline-none focus:border-teal-500"
-                        />
+                        {!isPM && (
+                          <input
+                            type="text"
+                            placeholder="+ Tambah item & Enter"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                addKpiChecklistItem(k.id, e.currentTarget.value);
+                                e.currentTarget.value = '';
+                              }
+                            }}
+                            className="w-full text-[11px] border border-dashed border-slate-300 rounded px-2 py-1 text-slate-600 focus:outline-none focus:border-teal-500"
+                          />
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right font-mono text-xs text-slate-700">
                         {k.unit === 'IDR' ? formatIDR(k.target) : `${k.target} ${k.unit}`}
@@ -4078,9 +4104,10 @@ export default function App() {
                       <td className="px-4 py-3 text-right">
                         <input
                           type="number"
+                          disabled={isPM}
                           value={k.actual}
                           onChange={(e) => updateKpiActual(k.id, e.target.value)}
-                          className="w-24 text-right font-mono text-xs border border-slate-300 rounded px-2 py-1"
+                          className="w-24 text-right font-mono text-xs border border-slate-300 rounded px-2 py-1 disabled:bg-slate-100 disabled:text-slate-600"
                         />
                       </td>
                       <td className="px-4 py-3 text-right font-bold text-xs text-navy-900">{rate}%</td>
@@ -4088,14 +4115,16 @@ export default function App() {
                         <div>Mulai: {k.startDate || '-'}</div>
                         <div>Due: {k.deadline}</div>
                       </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
-                        <button type="button" onClick={() => setEditingKpi({ ...k })} title="Edit KPI" className="text-slate-400 hover:text-navy-800 p-1">
-                          <Icon name="pencil" className="w-4 h-4" />
-                        </button>
-                        <button type="button" onClick={() => handleDeleteKpi(k.id)} title="Hapus KPI" className="text-slate-400 hover:text-red-600 p-1">
-                          <Icon name="trash-2" className="w-4 h-4" />
-                        </button>
-                      </td>
+                      {!isPM && (
+                        <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                          <button type="button" onClick={() => setEditingKpi({ ...k })} title="Edit KPI" className="text-slate-400 hover:text-navy-800 p-1">
+                            <Icon name="pencil" className="w-4 h-4" />
+                          </button>
+                          <button type="button" onClick={() => handleDeleteKpi(k.id)} title="Hapus KPI" className="text-slate-400 hover:text-red-600 p-1">
+                            <Icon name="trash-2" className="w-4 h-4" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -4186,9 +4215,10 @@ export default function App() {
               <div className="flex items-center gap-2 text-xs">
                 <span className="text-slate-500 font-medium">Rating Pelaksanaan:</span>
                 <select
+                  disabled={isPM}
                   value={evaluation.rating}
                   onChange={(e) => setEvaluation({ ...evaluation, rating: Number(e.target.value) })}
-                  className="border border-slate-300 rounded px-2 py-1 font-bold text-amber-600"
+                  className="border border-slate-300 rounded px-2 py-1 font-bold text-amber-600 disabled:bg-slate-100"
                 >
                   {[5, 4.5, 4, 3.5, 3, 2.5, 2].map((r) => <option key={r} value={r}>{r} / 5.0</option>)}
                 </select>
@@ -4197,19 +4227,19 @@ export default function App() {
             <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="font-semibold text-slate-600 block mb-1">Ringkasan Eksekutif</label>
-                <textarea rows="3" value={evaluation.summary} onChange={(e) => setEvaluation({ ...evaluation, summary: e.target.value })} className="w-full border border-slate-300 rounded-lg p-2.5" />
+                <textarea rows="3" disabled={isPM} value={evaluation.summary} onChange={(e) => setEvaluation({ ...evaluation, summary: e.target.value })} className="w-full border border-slate-300 rounded-lg p-2.5 disabled:bg-slate-50 disabled:text-slate-700" />
               </div>
               <div>
                 <label className="font-semibold text-slate-600 block mb-1">Keberhasilan & Kekuatan Tim</label>
-                <textarea rows="3" value={evaluation.strengths} onChange={(e) => setEvaluation({ ...evaluation, strengths: e.target.value })} className="w-full border border-slate-300 rounded-lg p-2.5" />
+                <textarea rows="3" disabled={isPM} value={evaluation.strengths} onChange={(e) => setEvaluation({ ...evaluation, strengths: e.target.value })} className="w-full border border-slate-300 rounded-lg p-2.5 disabled:bg-slate-50 disabled:text-slate-700" />
               </div>
               <div>
                 <label className="font-semibold text-slate-600 block mb-1">Kendala & Area Perbaikan</label>
-                <textarea rows="3" value={evaluation.improvements} onChange={(e) => setEvaluation({ ...evaluation, improvements: e.target.value })} className="w-full border border-slate-300 rounded-lg p-2.5" />
+                <textarea rows="3" disabled={isPM} value={evaluation.improvements} onChange={(e) => setEvaluation({ ...evaluation, improvements: e.target.value })} className="w-full border border-slate-300 rounded-lg p-2.5 disabled:bg-slate-50 disabled:text-slate-700" />
               </div>
               <div>
                 <label className="font-semibold text-slate-600 block mb-1">Rekomendasi Event Berikutnya</label>
-                <textarea rows="3" value={evaluation.recommendations} onChange={(e) => setEvaluation({ ...evaluation, recommendations: e.target.value })} className="w-full border border-slate-300 rounded-lg p-2.5" />
+                <textarea rows="3" disabled={isPM} value={evaluation.recommendations} onChange={(e) => setEvaluation({ ...evaluation, recommendations: e.target.value })} className="w-full border border-slate-300 rounded-lg p-2.5 disabled:bg-slate-50 disabled:text-slate-700" />
               </div>
             </div>
           </div>
@@ -4225,9 +4255,11 @@ export default function App() {
           <h2 className="text-lg font-bold text-navy-900">Risk & Early Warning System</h2>
           <p className="text-xs text-slate-500">Identifikasi risiko, tingkat keparahan, dan rencana mitigasi lintas divisi.</p>
         </div>
-        <button onClick={() => setShowRiskModal(true)} className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-          <Icon name="plus" className="w-3.5 h-3.5" /> Catat Risiko Baru
-        </button>
+        {!isPM && (
+          <button onClick={() => setShowRiskModal(true)} className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+            <Icon name="plus" className="w-3.5 h-3.5" /> Catat Risiko Baru
+          </button>
+        )}
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {risks.map((r) => (
@@ -4236,31 +4268,38 @@ export default function App() {
               <span className="text-xs font-mono text-slate-400">{r.id}</span>
               <div className="flex items-center gap-1.5">
                 <select
+                  disabled={isPM}
                   value={r.level}
                   onChange={(e) => setRisks((prev) => prev.map((x) => (x.id === r.id ? { ...x, level: e.target.value } : x)))}
-                  className={`text-[11px] px-2 py-0.5 rounded-full font-bold border ${r.level === 'Critical' ? 'bg-red-100 text-red-700 border-red-200' : r.level === 'High' ? 'bg-orange-100 text-orange-700 border-orange-200' : 'bg-amber-100 text-amber-700 border-amber-200'}`}
+                  className={`text-[11px] px-2 py-0.5 rounded-full font-bold border disabled:opacity-80 disabled:cursor-not-allowed ${r.level === 'Critical' ? 'bg-red-100 text-red-700 border-red-200' : r.level === 'High' ? 'bg-orange-100 text-orange-700 border-orange-200' : 'bg-amber-100 text-amber-700 border-amber-200'}`}
                 >
                   {['Critical', 'High', 'Medium', 'Low'].map((lv) => <option key={lv} value={lv}>{lv}</option>)}
                 </select>
-                <button type="button" onClick={() => setEditingRisk({ ...r })} title="Edit Risiko" className="text-slate-400 hover:text-navy-800 p-0.5">
-                  <Icon name="pencil" className="w-3.5 h-3.5" />
-                </button>
-                <button type="button" onClick={() => setRisks((prev) => prev.filter((x) => x.id !== r.id))} title="Hapus Risiko" className="text-slate-300 hover:text-red-500 p-0.5">
-                  <Icon name="trash-2" className="w-3.5 h-3.5" />
-                </button>
+                {!isPM && (
+                  <>
+                    <button type="button" onClick={() => setEditingRisk({ ...r })} title="Edit Risiko" className="text-slate-400 hover:text-navy-800 p-0.5">
+                      <Icon name="pencil" className="w-3.5 h-3.5" />
+                    </button>
+                    <button type="button" onClick={() => setRisks((prev) => prev.filter((x) => x.id !== r.id))} title="Hapus Risiko" className="text-slate-300 hover:text-red-500 p-0.5">
+                      <Icon name="trash-2" className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
               </div>
             </div>
             <h3 className={`font-bold text-sm ${r.status === 'Resolved' ? 'line-through text-slate-400' : 'text-navy-900'}`}>{r.title}</h3>
             <p className="text-xs text-slate-500">Divisi: {r.div} • Owner: {r.owner}</p>
             <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100"><strong>Mitigasi:</strong> {r.mitigation}</p>
-            <div className="pt-1 flex justify-end">
-              <button
-                onClick={() => setRisks((prev) => prev.map((x) => (x.id === r.id ? { ...x, status: x.status === 'Resolved' ? 'Active' : 'Resolved' } : x)))}
-                className={`text-[11px] px-3 py-1 rounded-lg font-semibold ${r.status === 'Resolved' ? 'bg-slate-100 text-slate-600' : 'bg-teal-50 text-teal-700 hover:bg-teal-100'}`}
-              >
-                {r.status === 'Resolved' ? 'Aktifkan Kembali' : 'Tandai Selesai / Termitigasi'}
-              </button>
-            </div>
+            {!isPM && (
+              <div className="pt-1 flex justify-end">
+                <button
+                  onClick={() => setRisks((prev) => prev.map((x) => (x.id === r.id ? { ...x, status: x.status === 'Resolved' ? 'Active' : 'Resolved' } : x)))}
+                  className={`text-[11px] px-3 py-1 rounded-lg font-semibold ${r.status === 'Resolved' ? 'bg-slate-100 text-slate-600' : 'bg-teal-50 text-teal-700 hover:bg-teal-100'}`}
+                >
+                  {r.status === 'Resolved' ? 'Aktifkan Kembali' : 'Tandai Selesai / Termitigasi'}
+                </button>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -4296,23 +4335,25 @@ export default function App() {
                 <h2 className="text-lg font-bold text-navy-900">Event & Project Management</h2>
                 <p className="text-xs text-slate-500">Pilih event untuk memantau dashboard, edit detail, atau tambahkan event/proyek baru.</p>
               </div>
-              <div className="bg-white rounded-xl p-1 border border-slate-200 inline-flex gap-1">
-                {[
-                  { id: 'list', label: 'Daftar Event', icon: 'calendar-range' },
-                  { id: 'add', label: 'Tambah Event', icon: 'plus-circle' },
-                ].map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => setEventTab(t.id)}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${eventTab === t.id ? 'bg-navy-800 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}`}
-                  >
-                    <Icon name={t.icon} className="w-3.5 h-3.5" /> {t.label}
-                  </button>
-                ))}
-              </div>
+              {!isPM && (
+                <div className="bg-white rounded-xl p-1 border border-slate-200 inline-flex gap-1">
+                  {[
+                    { id: 'list', label: 'Daftar Event', icon: 'calendar-range' },
+                    { id: 'add', label: 'Tambah Event', icon: 'plus-circle' },
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => setEventTab(t.id)}
+                      className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${eventTab === t.id ? 'bg-navy-800 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}`}
+                    >
+                      <Icon name={t.icon} className="w-3.5 h-3.5" /> {t.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {eventTab === 'list' && (
+            {(eventTab === 'list' || isPM) && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {events.map((ev) => (
                   <div key={ev.id} onClick={() => setSelectedEventId(ev.id)} className={`bg-white rounded-xl p-5 border-2 cursor-pointer transition-all shadow-sm ${selectedEventId === ev.id ? 'border-teal-500' : 'border-slate-200 hover:border-navy-200'}`}>
@@ -4320,23 +4361,27 @@ export default function App() {
                       <span className="text-[11px] font-mono text-slate-400">{ev.id}</span>
                       <div className="flex items-center gap-1">
                         <span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${ev.status === 'Completed' ? 'bg-teal-100 text-teal-800' : ev.status === 'On Progress' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}`}>{ev.status}</span>
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); setEditingEvent(ev); }}
-                          title="Edit Event"
-                          className="p-1 rounded-md text-slate-400 hover:text-navy-800 hover:bg-slate-100"
-                        >
-                          <Icon name="pencil" className="w-3.5 h-3.5" />
-                        </button>
-                        {events.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); handleDeleteEvent(ev.id); }}
-                            title="Hapus Event"
-                            className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50"
-                          >
-                            <Icon name="trash-2" className="w-3.5 h-3.5" />
-                          </button>
+                        {!isPM && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setEditingEvent(ev); }}
+                              title="Edit Event"
+                              className="p-1 rounded-md text-slate-400 hover:text-navy-800 hover:bg-slate-100"
+                            >
+                              <Icon name="pencil" className="w-3.5 h-3.5" />
+                            </button>
+                            {events.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); handleDeleteEvent(ev.id); }}
+                                title="Hapus Event"
+                                className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50"
+                              >
+                                <Icon name="trash-2" className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -4357,7 +4402,7 @@ export default function App() {
               </div>
             )}
 
-            {eventTab === 'add' && (
+            {eventTab === 'add' && !isPM && (
               <form onSubmit={handleAddEvent} className="bg-white rounded-xl border border-slate-200 shadow-sm max-w-2xl overflow-hidden">
                 <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/70">
                   <h3 className="font-bold text-navy-900 text-sm">Formulir Tambah Event / Project Baru</h3>
@@ -5148,12 +5193,15 @@ export default function App() {
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Divisi Kewenangan</label>
                   <select
-                    value={newUser.divId}
+                    value={newUser.role === 'Project Manager' ? 'PM' : newUser.role === 'Admin' ? '' : (newUser.divId || '')}
                     onChange={(e) => {
                       const divId = e.target.value;
+                      if (divId === 'PM') {
+                        setNewUser({ ...newUser, divId: null, role: 'Project Manager' });
+                        return;
+                      }
                       const matchedDiv = divisions.find((d) => d.id === divId);
-                      const isGlobalRole = newUser.role === 'Admin' || newUser.role === 'Project Manager';
-                      const nextRole = isGlobalRole || !matchedDiv
+                      const nextRole = !matchedDiv
                         ? newUser.role
                         : (matchedDiv.id === 'DIV-02' || matchedDiv.name?.trim().toLowerCase() === 'sekretariat'
                             ? 'Divisi Kesekretariatan'
@@ -5162,6 +5210,8 @@ export default function App() {
                     }}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2"
                   >
+                    {newUser.role === 'Admin' && <option value="">Admin (Global)</option>}
+                    <option value="PM">Project Manager</option>
                     {divisions.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.id === 'DIV-02' && d.name?.trim().toLowerCase() === 'sekretariat' ? 'Kesekretariatan' : d.name}
@@ -5175,6 +5225,10 @@ export default function App() {
                     value={newUser.role}
                     onChange={(e) => {
                       const role = e.target.value;
+                      if (role === 'Admin' || role === 'Project Manager') {
+                        setNewUser({ ...newUser, role, divId: null });
+                        return;
+                      }
                       const matchedDiv = role === 'Divisi Kesekretariatan'
                         ? divisions.find((d) => d.id === 'DIV-02' || d.name?.trim().toLowerCase() === 'sekretariat')
                         : divisions.find((d) => `Divisi ${d.name}` === role);
@@ -5281,12 +5335,15 @@ export default function App() {
                 <div>
                   <label className="font-semibold text-slate-600 block mb-1">Divisi Kewenangan</label>
                   <select
-                    value={editingUser.divId || ''}
+                    value={editingUser.role === 'Project Manager' ? 'PM' : editingUser.role === 'Admin' ? '' : (editingUser.divId || '')}
                     onChange={(e) => {
                       const divId = e.target.value;
+                      if (divId === 'PM') {
+                        setEditingUser({ ...editingUser, divId: null, role: 'Project Manager' });
+                        return;
+                      }
                       const matchedDiv = divisions.find((d) => d.id === divId);
-                      const isGlobalRole = editingUser.role === 'Admin' || editingUser.role === 'Project Manager';
-                      const nextRole = isGlobalRole || !matchedDiv
+                      const nextRole = !matchedDiv
                         ? editingUser.role
                         : (matchedDiv.id === 'DIV-02' || matchedDiv.name?.trim().toLowerCase() === 'sekretariat'
                             ? 'Divisi Kesekretariatan'
@@ -5295,6 +5352,8 @@ export default function App() {
                     }}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2"
                   >
+                    {editingUser.role === 'Admin' && <option value="">Admin (Global)</option>}
+                    <option value="PM">Project Manager</option>
                     {divisions.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.id === 'DIV-02' && d.name?.trim().toLowerCase() === 'sekretariat' ? 'Kesekretariatan' : d.name}
@@ -5308,6 +5367,10 @@ export default function App() {
                     value={editingUser.role}
                     onChange={(e) => {
                       const role = e.target.value;
+                      if (role === 'Admin' || role === 'Project Manager') {
+                        setEditingUser({ ...editingUser, role, divId: null });
+                        return;
+                      }
                       const matchedDiv = role === 'Divisi Kesekretariatan'
                         ? divisions.find((d) => d.id === 'DIV-02' || d.name?.trim().toLowerCase() === 'sekretariat')
                         : divisions.find((d) => `Divisi ${d.name}` === role);
