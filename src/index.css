@@ -35,11 +35,19 @@ body {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 15mm 18mm;
+    margin: 12mm 16mm;
   }
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    background: white !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
   .no-print {
     display: none !important;
@@ -55,10 +63,5 @@ body {
   .print-break-avoid {
     break-inside: avoid;
     page-break-inside: avoid;
-  }
-  body {
-    background: white !important;
-    padding: 0 !important;
-    margin: 0 !important;
   }
 }

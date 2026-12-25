@@ -2508,7 +2508,7 @@ export default function App() {
 
       return (
         <div
-          className={`${compact ? 'pb-3' : 'pb-4'} border-b-4 print-break-avoid ${layoutClass}`}
+          className={`${compact ? 'pb-3' : 'pb-4 print:pb-3'} border-b-4 print-break-avoid ${layoutClass}`}
           style={{ borderColor: letterhead.accentColor }}
         >
           {hasLogo && (
@@ -2757,7 +2757,7 @@ export default function App() {
         )}
 
         {letterTab === 'builder' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 print:block">
             <div className="lg:col-span-5 bg-white rounded-xl p-5 border border-slate-200 shadow-sm space-y-3 no-print">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold text-navy-900 text-sm">Editor Surat & Variabel</h3>
@@ -2811,7 +2811,7 @@ export default function App() {
                   value={draftLetter.pembuka}
                   onChange={(e) => setDraftLetter({ ...draftLetter, pembuka: e.target.value })}
                   placeholder="Assalamu'alaikum warahmatullahi wabarakatuh,"
-                  className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono"
+                  className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono text-justify"
                 />
               </div>
               <div>
@@ -2820,7 +2820,7 @@ export default function App() {
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-slate-600">Kalimat Penutup</label>
-                <textarea rows="3" value={draftLetter.penutup} onChange={(e) => setDraftLetter({ ...draftLetter, penutup: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+                <textarea rows="3" value={draftLetter.penutup} onChange={(e) => setDraftLetter({ ...draftLetter, penutup: e.target.value })} className="w-full mt-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono text-justify" />
               </div>
               <div className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2">
                 <p className="text-[11px] font-bold text-navy-900">Header Tanda Tangan (Posisi Tengah)</p>
@@ -3048,7 +3048,7 @@ export default function App() {
             </div>
 
             <div className="lg:col-span-7 bg-slate-200/70 rounded-xl p-4 sm:p-6 flex justify-center print-only print:bg-white print:p-0 print:block">
-              <div className="bg-white w-full max-w-[620px] p-6 sm:p-8 shadow-lg rounded-sm font-serif-doc text-slate-800 space-y-5 print:shadow-none print:rounded-none print:max-w-[556px] print:w-full print:mx-auto print:p-0">
+              <div className="bg-white w-full max-w-[620px] p-6 sm:p-8 shadow-lg rounded-sm font-serif-doc text-slate-800 space-y-5 print:space-y-3.5 print:shadow-none print:rounded-none print:max-w-none print:w-full print:mx-auto print:p-0">
                 {renderLetterheadBlock(false)}
 
                 <div className="flex justify-between items-start gap-4 text-xs">
@@ -3083,15 +3083,15 @@ export default function App() {
                   <p>di Tempat</p>
                 </div>
 
-                <div className="text-xs leading-relaxed whitespace-pre-line space-y-3">
-                  <p>{resolveVariables(draftLetter.pembuka)}</p>
+                <div className="text-xs leading-relaxed whitespace-pre-line space-y-3 print:space-y-2.5">
+                  <p className="text-justify">{resolveVariables(draftLetter.pembuka)}</p>
                   {renderLetterBody(resolveVariables(draftLetter.isi))}
                   <p className="text-justify">{resolveVariables(draftLetter.penutup)}</p>
                 </div>
 
-                <div className="pt-4 text-xs print-break-avoid">
+                <div className="pt-4 print:pt-2 text-xs print-break-avoid">
                   {(draftLetter.tempatTanggalTtd || draftLetter.judulPanitiaTtd) && (
-                    <div className="text-center space-y-0.5 mb-3">
+                    <div className="text-center space-y-0.5 mb-3 print:mb-2">
                       {draftLetter.tempatTanggalTtd && (
                         <p>{resolveVariables(draftLetter.tempatTanggalTtd)}</p>
                       )}
@@ -3119,7 +3119,7 @@ export default function App() {
                     )}
                     <div className="text-center w-48 relative z-[1]">
                       <p className="min-h-[1rem]">{draftLetter.jabatanKiri || '\u00A0'}</p>
-                      <div className="h-20 flex items-center justify-center my-1">
+                      <div className="h-20 print:h-16 flex items-center justify-center my-1">
                         {letterSignatures.kiri ? (
                           <img src={letterSignatures.kiri} alt="Tanda tangan kiri" className="max-h-16 max-w-full object-contain mx-auto" />
                         ) : (
@@ -3130,7 +3130,7 @@ export default function App() {
                     </div>
                     <div className="text-center w-48 relative z-[1]">
                       <p className="min-h-[1rem]">{draftLetter.jabatanKanan || '\u00A0'}</p>
-                      <div className="h-20 flex items-center justify-center my-1">
+                      <div className="h-20 print:h-16 flex items-center justify-center my-1">
                         {letterSignatures.kanan ? (
                           <img src={letterSignatures.kanan} alt="Tanda tangan kanan" className="max-h-16 max-w-full object-contain mx-auto" />
                         ) : (
