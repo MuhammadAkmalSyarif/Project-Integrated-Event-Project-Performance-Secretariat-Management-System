@@ -3681,7 +3681,7 @@ export default function App() {
                         </select>
                         <input
                           type="text"
-                          value={k.pic}
+                          value={k.pic ?? ''}
                           onChange={(e) => updateKpiField(k.id, 'pic', e.target.value)}
                           className="w-full text-xs border border-slate-200 rounded px-2 py-1 text-slate-700"
                           placeholder="Nama PIC"
@@ -3690,7 +3690,7 @@ export default function App() {
                       <td className="px-4 py-3 space-y-1.5 min-w-[220px]">
                         <input
                           type="text"
-                          value={k.name}
+                          value={k.name ?? ''}
                           onChange={(e) => updateKpiField(k.id, 'name', e.target.value)}
                           className="w-full text-xs font-bold text-navy-900 border border-slate-200 rounded px-2 py-1"
                         />

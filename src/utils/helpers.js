@@ -173,13 +173,17 @@ export function usePersistedState(key, defaultValue, options = {}) {
 
   const saveTimerRef = useRef(null);
   const pendingPushRef = useRef(false);
+  const isPushingRef = useRef(false);
+  const queuedPushRef = useRef(false);
   const isLocalWriteRef = useRef(false);
+  const localVersionRef = useRef(0);
   const lastSerializedRef = useRef('');
   const latestStateRef = useRef(state);
   const lastSyncErrorRef = useRef(null);
   const baseUpdatedAtRef = useRef(readStorageJson(updatedAtKey, null));
   const lastServerValueRef = useRef(readStorageJson(serverBaseKey, defaultValue));
   const pendingDeletedIdsRef = useRef(new Set());
+  const pushToServerRef = useRef(null);
   latestStateRef.current = state;
 
   const persistServerMeta = useCallback(
@@ -209,68 +213,111 @@ export function usePersistedState(key, defaultValue, options = {}) {
   );
 
   const pushToServer = useCallback(
-    async (valueToSave, retryCount = 0) => {
+    async () => {
+      if (isPushingRef.current) {
+        queuedPushRef.current = true;
+        return;
+      }
+
+      isPushingRef.current = true;
+      let shouldReschedule = false;
+
       try {
-        const res = await fetch('/api/state', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          keepalive: true,
-          body: JSON.stringify({
-            key: fullKey,
-            value: valueToSave,
-            baseUpdatedAt: baseUpdatedAtRef.current,
-            deletedIds: Array.from(pendingDeletedIdsRef.current),
-          }),
-        });
+        for (let attempt = 0; attempt <= 2; attempt++) {
+          queuedPushRef.current = false;
+          const pushVersion = localVersionRef.current;
+          const valueToSave = latestStateRef.current;
+          const deletedSnapshot = Array.from(pendingDeletedIdsRef.current);
 
-        if (res.status === 409) {
-          const conflictData = await res.json().catch(() => ({}));
-          if (conflictData?.serverValue !== undefined) {
-            const merged = mergeLocalAndServer(
-              conflictData.serverValue,
-              latestStateRef.current,
-              lastServerValueRef.current,
-              pendingDeletedIdsRef.current
-            );
-            persistServerMeta(conflictData.updatedAt ?? null, conflictData.serverValue);
-            const mergedSerialized = JSON.stringify(merged);
-            lastSerializedRef.current = mergedSerialized;
-            latestStateRef.current = merged;
-            setState(merged);
-            if (retryCount < 2) {
-              return pushToServer(merged, retryCount + 1);
+          const res = await fetch('/api/state', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            keepalive: true,
+            body: JSON.stringify({
+              key: fullKey,
+              value: valueToSave,
+              baseUpdatedAt: baseUpdatedAtRef.current,
+              deletedIds: deletedSnapshot,
+            }),
+          });
+
+          if (res.status === 409) {
+            const conflictData = await res.json().catch(() => ({}));
+            if (conflictData?.serverValue !== undefined) {
+              const prevServerBase = lastServerValueRef.current;
+              const currentLocalVersion = localVersionRef.current;
+              const currentLocalValue = latestStateRef.current;
+              const merged = mergeLocalAndServer(
+                conflictData.serverValue,
+                currentLocalValue,
+                prevServerBase,
+                pendingDeletedIdsRef.current
+              );
+              persistServerMeta(conflictData.updatedAt ?? null, conflictData.serverValue);
+              const mergedSerialized = JSON.stringify(merged);
+              if (
+                localVersionRef.current === currentLocalVersion &&
+                mergedSerialized !== lastSerializedRef.current
+              ) {
+                lastSerializedRef.current = mergedSerialized;
+                latestStateRef.current = merged;
+                setState(merged);
+              }
+              if (attempt < 2) {
+                continue;
+              }
             }
+            lastSyncErrorRef.current = conflictData?.error || 'Conflict';
+            break;
           }
-          lastSyncErrorRef.current = conflictData?.error || 'Conflict';
-          return;
-        }
 
-        if (res.ok) {
-          const data = await res.json().catch(() => ({}));
-          const savedValue = data?.value !== undefined ? data.value : valueToSave;
-          persistServerMeta(data?.updatedAt ?? baseUpdatedAtRef.current, savedValue);
-          pendingPushRef.current = false;
-          pendingDeletedIdsRef.current.clear();
-          lastSyncErrorRef.current = null;
-
-          if (data?.value !== undefined) {
-            const serverSerialized = JSON.stringify(data.value);
-            if (serverSerialized !== lastSerializedRef.current) {
-              lastSerializedRef.current = serverSerialized;
-              latestStateRef.current = data.value;
-              setState(data.value);
+          if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            const savedValue = data?.value !== undefined ? data.value : valueToSave;
+            persistServerMeta(data?.updatedAt ?? baseUpdatedAtRef.current, savedValue);
+            for (const id of deletedSnapshot) {
+              pendingDeletedIdsRef.current.delete(id);
             }
+            lastSyncErrorRef.current = null;
+
+            if (localVersionRef.current !== pushVersion || queuedPushRef.current) {
+              pendingPushRef.current = true;
+              shouldReschedule = true;
+            } else {
+              pendingPushRef.current = false;
+              if (data?.value !== undefined) {
+                const serverSerialized = JSON.stringify(data.value);
+                if (serverSerialized !== lastSerializedRef.current) {
+                  lastSerializedRef.current = serverSerialized;
+                  latestStateRef.current = data.value;
+                  setState(data.value);
+                }
+              }
+            }
+            break;
           }
-        } else {
+
           const errData = await res.json().catch(() => ({}));
           lastSyncErrorRef.current = errData?.error || `HTTP ${res.status}`;
+          break;
         }
       } catch (err) {
         lastSyncErrorRef.current = err?.message || 'Network error';
+      } finally {
+        isPushingRef.current = false;
+        if ((shouldReschedule || queuedPushRef.current) && !saveTimerRef.current) {
+          queuedPushRef.current = false;
+          saveTimerRef.current = setTimeout(() => {
+            saveTimerRef.current = null;
+            pushToServerRef.current?.();
+          }, 500);
+        }
       }
     },
     [fullKey, persistServerMeta]
   );
+
+  pushToServerRef.current = pushToServer;
 
   useEffect(() => {
     try {
@@ -295,16 +342,24 @@ export function usePersistedState(key, defaultValue, options = {}) {
       isLocalWriteRef.current = false;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => {
-        pushToServer(latestStateRef.current);
-      }, 250);
+        saveTimerRef.current = null;
+        pushToServer();
+      }, 600);
     }
   }, [fullKey, state, pushToServer]);
 
   const pullFromServer = useCallback(async () => {
-    if (pendingPushRef.current) {
-      await pushToServer(latestStateRef.current);
+    if (pendingPushRef.current || isPushingRef.current) {
+      if (pendingPushRef.current && !isPushingRef.current) {
+        if (saveTimerRef.current) {
+          clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+        }
+        await pushToServer();
+      }
       return latestStateRef.current;
     }
+    const pullStartVersion = localVersionRef.current;
     try {
       const res = await fetch(`/api/state?key=${encodeURIComponent(fullKey)}`, {
         cache: 'no-store',
@@ -317,6 +372,16 @@ export function usePersistedState(key, defaultValue, options = {}) {
       lastSyncErrorRef.current = null;
       const data = await res.json();
       if (data?.found && data.value !== undefined) {
+        if (
+          pendingPushRef.current ||
+          isPushingRef.current ||
+          localVersionRef.current !== pullStartVersion
+        ) {
+          if (!baseUpdatedAtRef.current) {
+            persistServerMeta(data.updatedAt ?? null, data.value);
+          }
+          return latestStateRef.current;
+        }
         persistServerMeta(data.updatedAt ?? null, data.value);
         const remoteSerialized = JSON.stringify(data.value);
         if (remoteSerialized !== lastSerializedRef.current) {
@@ -335,16 +400,27 @@ export function usePersistedState(key, defaultValue, options = {}) {
   useEffect(() => {
     pullFromServer();
 
+    const flushPendingOnLeave = () => {
+      if (saveTimerRef.current && pendingPushRef.current && !isPushingRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        pushToServerRef.current?.();
+      }
+    };
+
     const handleFocusOrVisible = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'hidden') {
+        flushPendingOnLeave();
+      } else if (syncOnFocus && document.visibilityState === 'visible') {
         pullFromServer();
       }
     };
 
     if (syncOnFocus) {
       window.addEventListener('focus', handleFocusOrVisible);
-      document.addEventListener('visibilitychange', handleFocusOrVisible);
     }
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
+    window.addEventListener('pagehide', flushPendingOnLeave);
 
     let pollId = null;
     if (pollIntervalMs > 0) {
@@ -356,16 +432,21 @@ export function usePersistedState(key, defaultValue, options = {}) {
     }
 
     return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
       if (syncOnFocus) {
         window.removeEventListener('focus', handleFocusOrVisible);
-        document.removeEventListener('visibilitychange', handleFocusOrVisible);
       }
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+      window.removeEventListener('pagehide', flushPendingOnLeave);
       if (pollId) clearInterval(pollId);
     };
   }, [pullFromServer, syncOnFocus, pollIntervalMs]);
 
   const setPersistedState = useCallback((updater) => {
+    localVersionRef.current += 1;
     isLocalWriteRef.current = true;
     pendingPushRef.current = true;
     setState((prev) => {
@@ -389,6 +470,7 @@ export function usePersistedState(key, defaultValue, options = {}) {
   useEffect(() => {
     const onStorage = (e) => {
       if (e.key === fullKey && e.newValue) {
+        if (pendingPushRef.current || isPushingRef.current) return;
         try {
           const parsed = JSON.parse(e.newValue);
           lastSerializedRef.current = e.newValue;
@@ -413,6 +495,7 @@ export function usePersistedState(key, defaultValue, options = {}) {
     };
     const onBroadcast = (e) => {
       if (e.data?.key === fullKey) {
+        if (pendingPushRef.current || isPushingRef.current) return;
         lastSerializedRef.current = JSON.stringify(e.data.value);
         latestStateRef.current = e.data.value;
         if (e.data.updatedAt !== undefined) {
