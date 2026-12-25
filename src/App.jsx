@@ -60,6 +60,7 @@ export default function App() {
 
   const [kpiFilterDiv, setKpiFilterDiv] = useState('ALL');
   const [ganttFilterDiv, setGanttFilterDiv] = useState('ALL');
+  const [ganttRangeMode, setGanttRangeMode] = useState('effective');
   const [letterFilterDir, setLetterFilterDir] = useState('ALL');
 
   const [divTab, setDivTab] = useState('accounts');
@@ -1915,17 +1916,241 @@ export default function App() {
   const renderTimelineView = () => {
     const effectiveDiv = scopedDivId || ganttFilterDiv;
     const scopedTasks = tasks.filter((t) => effectiveDiv === 'ALL' || t.divId === effectiveDiv);
-    const dates = scopedTasks.flatMap((t) => [new Date(t.start), new Date(t.due)]).filter((d) => !isNaN(d));
-    const minDate = dates.length ? new Date(Math.min(...dates)) : new Date('2026-12-01');
-    const maxDate = dates.length ? new Date(Math.max(...dates)) : new Date('2026-12-31');
-    const totalDays = Math.max(1, Math.ceil((maxDate - minDate) / (1000 * 60 * 60 * 24)) + 1);
+    const parseDateOnly = (str) => {
+      if (!str) return null;
+      const d = new Date(`${str}T00:00:00`);
+      return isNaN(d.getTime()) ? null : d;
+    };
+
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const currentMonthLabel = currentMonthStart.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
+
+    const allDates = scopedTasks
+      .flatMap((t) => [parseDateOnly(t.start), parseDateOnly(t.due)])
+      .filter(Boolean);
+
+    let minDate = currentMonthStart;
+    let maxDate = currentMonthEnd;
+
+    if (ganttRangeMode === 'effective') {
+      minDate = currentMonthStart;
+      const futureOrCurrentDates = allDates.filter((d) => d >= currentMonthStart);
+      maxDate = futureOrCurrentDates.length
+        ? new Date(Math.max(...futureOrCurrentDates.map((d) => d.getTime()), currentMonthEnd.getTime()))
+        : currentMonthEnd;
+    } else if (ganttRangeMode === 'month') {
+      minDate = currentMonthStart;
+      maxDate = currentMonthEnd;
+    } else {
+      minDate = allDates.length ? new Date(Math.min(...allDates.map((d) => d.getTime()))) : currentMonthStart;
+      maxDate = allDates.length ? new Date(Math.max(...allDates.map((d) => d.getTime()))) : currentMonthEnd;
+    }
+
+    const totalDays = Math.max(1, Math.round((maxDate - minDate) / (1000 * 60 * 60 * 24)) + 1);
+    const todayOffsetDays = Math.floor((today - minDate) / (1000 * 60 * 60 * 24));
+    const showTodayLine = today >= minDate && today <= maxDate;
+    const todayLeftPct = Math.min(99, Math.max(0, ((todayOffsetDays + 0.5) / totalDays) * 100));
 
     const statusBarColor = (status) => {
-      if (status === 'Completed') return 'bg-teal-500';
-      if (status === 'Overdue') return 'bg-red-500';
-      if (status === 'In Progress') return 'bg-blue-500';
-      if (status === 'Pending') return 'bg-amber-400';
-      return 'bg-slate-400';
+      if (status === 'Completed') return 'bg-teal-600 text-white';
+      if (status === 'Overdue') return 'bg-red-600 text-white';
+      if (status === 'In Progress') return 'bg-blue-600 text-white';
+      if (status === 'Pending') return 'bg-amber-600 text-white';
+      return 'bg-slate-700 text-white';
+    };
+
+    const statusBarHex = (status) => {
+      if (status === 'Completed') return '#0d9488';
+      if (status === 'Overdue') return '#dc2626';
+      if (status === 'In Progress') return '#2563eb';
+      if (status === 'Pending') return '#d97706';
+      return '#334155';
+    };
+
+    const handleDownloadTimelineCsv = () => {
+      const headers = ['ID', 'Task', 'Divisi', 'PIC', 'Status', 'Prioritas', 'Tanggal Mulai', 'Tanggal Selesai', 'Durasi (Hari)', 'Progres (%)'];
+      const rows = scopedTasks.map((t) => {
+        const div = divisions.find((d) => d.id === t.divId);
+        const sD = parseDateOnly(t.start);
+        const eD = parseDateOnly(t.due);
+        const dur = sD && eD && eD >= sD ? Math.round((eD - sD) / (1000 * 60 * 60 * 24)) + 1 : 1;
+        return [t.id, t.title, div?.name || t.divId, t.pic, t.status, t.priority, t.start, t.due, dur, `${t.progress ?? 0}%`];
+      });
+      const divTag = effectiveDiv === 'ALL' ? 'Semua_Divisi' : effectiveDiv;
+      exportCSV(`Timeline_Gantt_${activeEvent.id}_${divTag}.csv`, headers, rows);
+    };
+
+    const handleDownloadTimelinePng = () => {
+      if (scopedTasks.length === 0) {
+        showToast('Tidak ada task untuk diunduh.', 'error');
+        return;
+      }
+      const width = 1400;
+      const headerHeight = 110;
+      const colHeaderHeight = 42;
+      const rowHeight = 56;
+      const footerHeight = 44;
+      const height = headerHeight + colHeaderHeight + scopedTasks.length * rowHeight + footerHeight;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      // Background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+
+      // Top Header Banner
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, width, headerHeight);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 22px Inter, system-ui, sans-serif';
+      ctx.fillText(`Timeline & Gantt Chart — ${activeEvent.name || 'Event'}`, 28, 42);
+
+      const divLabel = effectiveDiv === 'ALL' ? 'Semua Divisi' : (divisions.find((d) => d.id === effectiveDiv)?.name || effectiveDiv);
+      const rangeStr = `${minDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })} s.d. ${maxDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })} (${totalDays} Hari)`;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '14px Inter, system-ui, sans-serif';
+      ctx.fillText(`Divisi: ${divLabel}   |   Rentang: ${rangeStr}`, 28, 72);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px Inter, system-ui, sans-serif';
+      ctx.fillText(`Diunduh: ${new Date().toLocaleString('id-ID')}`, 28, 94);
+
+      // Column layout
+      const colTaskX = 24;
+      const colDateX = 430;
+      const colTrackX = 630;
+      const colTrackW = width - colTrackX - 28;
+
+      // Table Header
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, headerHeight, width, colHeaderHeight);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, headerHeight + colHeaderHeight);
+      ctx.lineTo(width, headerHeight + colHeaderHeight);
+      ctx.stroke();
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 12px Inter, system-ui, sans-serif';
+      ctx.fillText('TASK & DIVISI', colTaskX, headerHeight + 26);
+      ctx.fillText('JADWAL', colDateX, headerHeight + 26);
+      ctx.fillText(minDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: '2-digit' }), colTrackX, headerHeight + 26);
+      const midText = `GANTT TIMELINE (${totalDays} HARI)`;
+      ctx.fillText(midText, colTrackX + colTrackW / 2 - ctx.measureText(midText).width / 2, headerHeight + 26);
+      const endText = maxDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: '2-digit' });
+      ctx.fillText(endText, colTrackX + colTrackW - ctx.measureText(endText).width, headerHeight + 26);
+
+      // Rows
+      scopedTasks.forEach((t, idx) => {
+        const y = headerHeight + colHeaderHeight + idx * rowHeight;
+        if (idx % 2 === 1) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(0, y, width, rowHeight);
+        }
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(0, y + rowHeight);
+        ctx.lineTo(width, y + rowHeight);
+        ctx.stroke();
+
+        const div = divisions.find((d) => d.id === t.divId);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 13px Inter, system-ui, sans-serif';
+        const maxTitleLen = 48;
+        const titleTxt = t.title.length > maxTitleLen ? `${t.title.slice(0, maxTitleLen - 1)}…` : t.title;
+        ctx.fillText(titleTxt, colTaskX, y + 23);
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = '11px Inter, system-ui, sans-serif';
+        ctx.fillText(`${div?.name || t.divId} • ${t.pic} • ${t.status}`, colTaskX, y + 41);
+
+        ctx.fillStyle = '#334155';
+        ctx.font = '11px Inter, system-ui, sans-serif';
+        ctx.fillText(`${t.start} s.d. ${t.due}`, colDateX, y + 33);
+
+        // Track
+        const trackY = y + 15;
+        const trackH = 26;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.roundRect(colTrackX, trackY, colTrackW, trackH, 13);
+        ctx.fill();
+
+        const sDate = parseDateOnly(t.start) || minDate;
+        const rawEnd = parseDateOnly(t.due) || sDate;
+        const eDate = rawEnd < sDate ? sDate : rawEnd;
+        const isOutOfRange = eDate < minDate || sDate > maxDate;
+
+        if (!isOutOfRange) {
+          const clampedStart = sDate < minDate ? minDate : sDate;
+          const clampedEnd = eDate > maxDate ? maxDate : eDate;
+          const offsetDays = Math.max(0, Math.floor((clampedStart - minDate) / (1000 * 60 * 60 * 24)));
+          const durDays = Math.max(1, Math.round((clampedEnd - clampedStart) / (1000 * 60 * 60 * 24)) + 1);
+          const barX = colTrackX + (offsetDays / totalDays) * colTrackW;
+          const barW = Math.max(44, Math.min(colTrackW - (barX - colTrackX), (durDays / totalDays) * colTrackW));
+
+          ctx.fillStyle = statusBarHex(t.status);
+          ctx.beginPath();
+          ctx.roundRect(barX, trackY + 2, barW, trackH - 4, 11);
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 11px Inter, system-ui, sans-serif';
+          const pctTxt = `${t.progress ?? 0}%`;
+          ctx.fillText(pctTxt, barX + barW - ctx.measureText(pctTxt).width - 8, trackY + 18);
+        } else {
+          ctx.fillStyle = '#64748b';
+          ctx.font = 'italic 11px Inter, system-ui, sans-serif';
+          ctx.fillText('Di luar rentang bulan', colTrackX + 12, trackY + 17);
+        }
+      });
+
+      // Today marker
+      if (showTodayLine) {
+        const todayX = colTrackX + (todayLeftPct / 100) * colTrackW;
+        ctx.strokeStyle = '#0d9488';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(todayX, headerHeight + colHeaderHeight);
+        ctx.lineTo(todayX, height - footerHeight);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Legend footer
+      const fy = height - 16;
+      const legends = [
+        ['Not Started', '#334155'],
+        ['In Progress', '#2563eb'],
+        ['Pending', '#d97706'],
+        ['Overdue', '#dc2626'],
+        ['Completed', '#0d9488'],
+      ];
+      let lx = 24;
+      ctx.font = '11px Inter, system-ui, sans-serif';
+      legends.forEach(([label, color]) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(lx, fy - 10, 12, 12);
+        ctx.fillStyle = '#334155';
+        ctx.fillText(label, lx + 18, fy);
+        lx += ctx.measureText(label).width + 42;
+      });
+
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      const divTag = effectiveDiv === 'ALL' ? 'Semua_Divisi' : effectiveDiv;
+      a.download = `Timeline_Gantt_${activeEvent.id}_${divTag}.png`;
+      a.click();
+      showToast('Gambar Timeline Gantt (PNG) berhasil diunduh.');
     };
 
     return (
@@ -1933,9 +2158,19 @@ export default function App() {
         <div className="flex flex-wrap justify-between items-center gap-3">
           <div>
             <h2 className="text-lg font-bold text-navy-900">Timeline & Gantt Chart</h2>
-            <p className="text-xs text-slate-500">Visualisasi jadwal tugas lintas divisi. Ubah tanggal atau progres langsung dari tabel.</p>
+            <p className="text-xs text-slate-500">Visualisasi jadwal tugas lintas divisi berbasis bulan terdekat. Ubah tanggal atau progres langsung dari tabel.</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={ganttRangeMode}
+              onChange={(e) => setGanttRangeMode(e.target.value)}
+              title="Rentang Waktu Timeline"
+              className="bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700"
+            >
+              <option value="effective">Bulan Efektif (Mulai {currentMonthLabel})</option>
+              <option value="month">Bulan Ini Saja ({currentMonthLabel})</option>
+              <option value="all">Semua Rentang Tanggal</option>
+            </select>
             <select
               value={effectiveDiv}
               disabled={!!scopedDivId}
@@ -1947,6 +2182,22 @@ export default function App() {
                 <option key={d.id} value={d.id}>{d.name}</option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={handleDownloadTimelinePng}
+              className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+              title="Download Timeline sebagai Gambar (PNG)"
+            >
+              <Icon name="download" className="w-3.5 h-3.5 text-navy-700" /> Download PNG
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadTimelineCsv}
+              className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+              title="Export Data Timeline sebagai CSV"
+            >
+              <Icon name="file-spreadsheet" className="w-3.5 h-3.5 text-teal-600" /> Export CSV
+            </button>
             <button onClick={() => setShowTaskModal(true)} className="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
               <Icon name="plus" className="w-3.5 h-3.5" /> Tambah Task
             </button>
@@ -1956,13 +2207,13 @@ export default function App() {
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="overflow-x-auto custom-scrollbar">
             <div className="min-w-[920px]">
-              <div className="grid grid-cols-12 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase">
+              <div className="grid grid-cols-12 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase">
                 <div className="col-span-4 px-4 py-3 border-r border-slate-200">Task & Divisi</div>
                 <div className="col-span-2 px-3 py-3 border-r border-slate-200">Jadwal</div>
                 <div className="col-span-5 px-3 py-3 flex justify-between items-center border-r border-slate-200">
-                  <span>{minDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}</span>
+                  <span>{minDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: '2-digit' })}</span>
                   <span>Gantt Timeline ({totalDays} Hari)</span>
-                  <span>{maxDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}</span>
+                  <span>{maxDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: '2-digit' })}</span>
                 </div>
                 <div className="col-span-1 px-3 py-3 text-right">Aksi</div>
               </div>
@@ -1970,10 +2221,14 @@ export default function App() {
               <div className="divide-y divide-slate-100">
                 {scopedTasks.map((t) => {
                   const div = divisions.find((d) => d.id === t.divId);
-                  const sDate = new Date(t.start);
-                  const eDate = new Date(t.due);
-                  const offsetDays = Math.max(0, Math.floor((sDate - minDate) / (1000 * 60 * 60 * 24)));
-                  const durDays = Math.max(1, Math.ceil((eDate - sDate) / (1000 * 60 * 60 * 24)) + 1);
+                  const sDate = parseDateOnly(t.start) || minDate;
+                  const rawEnd = parseDateOnly(t.due) || sDate;
+                  const eDate = rawEnd < sDate ? sDate : rawEnd;
+                  const isOutOfRange = eDate < minDate || sDate > maxDate;
+                  const clampedStart = sDate < minDate ? minDate : sDate;
+                  const clampedEnd = eDate > maxDate ? maxDate : eDate;
+                  const offsetDays = Math.max(0, Math.floor((clampedStart - minDate) / (1000 * 60 * 60 * 24)));
+                  const durDays = Math.max(1, Math.round((clampedEnd - clampedStart) / (1000 * 60 * 60 * 24)) + 1);
                   const leftPct = (offsetDays / totalDays) * 100;
                   const widthPct = Math.min(100 - leftPct, (durDays / totalDays) * 100);
 
@@ -1988,14 +2243,27 @@ export default function App() {
                         <input type="date" value={t.due} onChange={(e) => updateTaskField(t.id, 'due', e.target.value)} className="w-full text-[10px] border border-slate-200 rounded px-1.5 py-0.5" />
                       </div>
                       <div className="col-span-5 px-4 py-3 border-r border-slate-100">
-                        <div className="relative h-6 bg-slate-100 rounded-full overflow-hidden">
-                          <div
-                            className={`absolute top-1 bottom-1 rounded-full ${statusBarColor(t.status)} opacity-90 flex items-center justify-end pr-2 text-[10px] font-bold text-white shadow-sm transition-all`}
-                            style={{ left: `${leftPct}%`, width: `${Math.max(widthPct, 6)}%` }}
-                            title={`${t.title} (${t.start} s.d. ${t.due}) — ${t.progress}%`}
-                          >
-                            {t.progress}%
-                          </div>
+                        <div className="relative h-7 bg-slate-200/70 border border-slate-300/80 rounded-full overflow-hidden">
+                          {showTodayLine && (
+                            <div
+                              className="absolute top-0 bottom-0 w-0.5 bg-teal-600/70 z-10 pointer-events-none"
+                              style={{ left: `${todayLeftPct}%` }}
+                              title={`Hari Ini (${today.toLocaleDateString('id-ID')})`}
+                            />
+                          )}
+                          {!isOutOfRange ? (
+                            <div
+                              className={`absolute top-0.5 bottom-0.5 rounded-full ${statusBarColor(t.status)} flex items-center justify-end px-2 text-[11px] font-extrabold tracking-tight shadow-sm transition-all min-w-[38px]`}
+                              style={{ left: `${Math.min(leftPct, 92)}%`, width: `${Math.max(widthPct, 8)}%` }}
+                              title={`${t.title} (${t.start} s.d. ${t.due}) — ${t.progress}%`}
+                            >
+                              {t.progress}%
+                            </div>
+                          ) : (
+                            <div className="h-full flex items-center justify-center text-[10px] italic text-slate-500">
+                              Di luar rentang ({t.start} s.d. {t.due})
+                            </div>
+                          )}
                         </div>
                       </div>
                       <div className="col-span-1 px-2 py-3 flex items-center justify-end gap-1.5">
