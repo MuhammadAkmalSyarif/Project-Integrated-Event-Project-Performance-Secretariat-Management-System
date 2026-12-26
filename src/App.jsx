@@ -310,6 +310,20 @@ export default function App() {
     return Number(sum.toFixed(1));
   }, [divisionScores]);
 
+  const divisionOrderMap = useMemo(() => {
+    const map = new Map();
+    divisions.forEach((d, idx) => map.set(d.id, idx));
+    return map;
+  }, [divisions]);
+
+  const sortByDivision = (items) =>
+    [...items].sort((a, b) => {
+      const orderA = divisionOrderMap.has(a.divId) ? divisionOrderMap.get(a.divId) : Number.MAX_SAFE_INTEGER;
+      const orderB = divisionOrderMap.has(b.divId) ? divisionOrderMap.get(b.divId) : Number.MAX_SAFE_INTEGER;
+      if (orderA !== orderB) return orderA - orderB;
+      return String(a.divId || '').localeCompare(String(b.divId || ''));
+    });
+
   const resolveVariables = (text) =>
     text
       .replace(/{nomor_surat}/g, draftLetter.nomor)
@@ -1916,7 +1930,9 @@ export default function App() {
 
   const renderTimelineView = () => {
     const effectiveDiv = scopedDivId || ganttFilterDiv;
-    const scopedTasks = tasks.filter((t) => effectiveDiv === 'ALL' || t.divId === effectiveDiv);
+    const scopedTasks = sortByDivision(
+      tasks.filter((t) => effectiveDiv === 'ALL' || t.divId === effectiveDiv)
+    );
     const parseDateOnly = (str) => {
       if (!str) return null;
       const d = new Date(`${str}T00:00:00`);
@@ -2390,7 +2406,9 @@ export default function App() {
 
   const renderKanban = () => {
     const cols = ['Not Started', 'In Progress', 'Pending', 'Overdue', 'Completed'];
-    const scopedTasks = scopedDivId ? tasks.filter((t) => t.divId === scopedDivId) : tasks;
+    const scopedTasks = sortByDivision(
+      scopedDivId ? tasks.filter((t) => t.divId === scopedDivId) : tasks
+    );
     return (
       <div className="space-y-4">
         <div className="flex flex-wrap justify-between items-center gap-3">
@@ -3905,7 +3923,9 @@ export default function App() {
 
   const renderKpiView = () => {
     const effectiveDivFilter = scopedDivId || kpiFilterDiv;
-    const filteredKpis = effectiveDivFilter === 'ALL' ? kpis : kpis.filter((k) => k.divId === effectiveDivFilter);
+    const filteredKpis = sortByDivision(
+      effectiveDivFilter === 'ALL' ? kpis : kpis.filter((k) => k.divId === effectiveDivFilter)
+    );
 
     return (
       <div className="space-y-4">
